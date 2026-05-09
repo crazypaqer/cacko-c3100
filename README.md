@@ -17,7 +17,12 @@ Linux 2.6.32 + Cacko Debian Squeeze portage on Sharp Zaurus SL-C3100 (PXA270/Bor
 - USB partition type byte patched 0x83 → 0x0C for Mac auto-mount
 
 **Partial / blocked:**
-- USB networking (CDC ECM/NCM/Subset/SAFE) — **PXA27x silicon limitation**: UDC has only ONE active interface at a time (`UDCCR_AIN`), incompatible with multi-interface gadgets. Mainline `gadget_chips.h` correctly disables altsettings via `gadget_supports_altsettings → false` for PXA27x. No software fix.
+- USB networking — **CDC ECM/NCM are blocked by PXA27x UDC altsetting/multi-interface limits** (`UDCCR_AIN`, mainline disables altsettings for PXA27x). CDC Subset/RNDIS/EEM are separate experiments, not proven Mac-native. Current tracked test work:
+  - `RNDIS_TEST_BUILD_2026-05-09.md`
+  - `build_2632_rndis_variants_in_vm.sh`
+  - `package_2632_rndis_test_in_vm.sh`
+  - `make_sd_update_direct_2632_nand_pack.sh`
+- Direct NAND installer path exists as a guarded Cacko-style Maintenance Menu updater. It refuses oversized kernels, installs `zImage.bin`, and can also install `/lib/modules/2.6.32` plus helper init scripts into NAND rootfs. Current RNDIS pack is documented in `RNDIS_TEST_BUILD_2026-05-09.md`.
 - Opie 1.2.5 GUI launcher — qpe binary renders to fb0, FirstUse wizard appears, but:
   - Touch input (ADS7846) not delivered to QPe — tslib's `input` raw module doesn't recognize event format
   - Auto-suspend timer blanks screen (Opie apm.conf keys not honored)
