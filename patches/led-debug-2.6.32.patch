@@ -1,0 +1,136 @@
+--- a/arch/arm/mach-pxa/spitz.c
++++ b/arch/arm/mach-pxa/spitz.c
+@@ -21,17 +21,58 @@
+ #include <linux/leds.h>
+ 
+ /*
+- * HW debug: SCOOP1 LED markers for kernel boot debugging.
+- * SCOOP1 GPWR @ 0x10800024, bit 1 = green, bit 7 = amber.
++ * HW debug: SCOOP1 LED boot markers for diagnosing kernel hangs on
++ * real Sharp SL-Cxx00 hardware when no UART cable is attached.
++ *
++ * SCOOP1 base 0x10800000 (PXA nCS_4 region):
++ *   GPCR @ +0x20 — direction bits (1 = output)
++ *   GPWR @ +0x24 — output data
++ * Per asm/hardware/scoop.h:
++ *   PA11 = bit 1 = SPITZ_SCP_LED_GREEN
++ *   PA17 = bit 7 = SPITZ_SCP_LED_ORANGE
++ * Toggling both at once maximises the chance of a visible pulse,
++ * since amber is gated through the charger circuit on some models.
++ *
++ * Marker -> blink count mapping:
++ *   1 = pxa_map_io()       (paging/iotable_init done)
++ *   2 = pxa27x_init_irq()  (IRQ controller live)
++ *   3 = end of spitz_init  (init_machine done)
++ *   4 = core_initcall      (subsys init reached)
++ * Visible blink rhythm ~150ms ON / 150ms OFF on PXA270 @ 416MHz.
+  */
+-static void __init spitz_dbg_led_marker(void)
+-{
+-	void __iomem *gpwr = ioremap(0x10800024, 4);
+-	if (gpwr) {
+-		u32 v = readl(gpwr);
+-		writel(v & ~0x80, gpwr);	/* clear amber, keep green */
+-		iounmap(gpwr);
++#define SPITZ_DBG_SCOOP1_GPCR	0x10800020
++#define SPITZ_DBG_SCOOP1_GPWR	0x10800024
++#define SPITZ_DBG_LED_BITS	(0x02 | 0x80)
++#define SPITZ_DBG_DELAY_LOOPS	0x01800000UL
++
++static void __init spitz_dbg_led_blink(int n)
++{
++	void __iomem *gpcr = ioremap(SPITZ_DBG_SCOOP1_GPCR, 4);
++	void __iomem *gpwr = ioremap(SPITZ_DBG_SCOOP1_GPWR, 4);
++	int i;
++	volatile unsigned long j;
++
++	if (!gpcr || !gpwr)
++		goto out;
++
++	writel(readl(gpcr) | SPITZ_DBG_LED_BITS, gpcr);
++
++	for (i = 0; i < n; i++) {
++		writel(readl(gpwr) | SPITZ_DBG_LED_BITS, gpwr);
++		for (j = 0; j < SPITZ_DBG_DELAY_LOOPS; j++)
++			cpu_relax();
++		writel(readl(gpwr) & ~SPITZ_DBG_LED_BITS, gpwr);
++		for (j = 0; j < SPITZ_DBG_DELAY_LOOPS; j++)
++			cpu_relax();
+ 	}
++	for (j = 0; j < SPITZ_DBG_DELAY_LOOPS * 2; j++)
++		cpu_relax();
++
++out:
++	if (gpcr)
++		iounmap(gpcr);
++	if (gpwr)
++		iounmap(gpwr);
+ }
+ #include <linux/mtd/physmap.h>
+ #include <linux/i2c.h>
+@@ -833,7 +874,7 @@
+ 	set_pxa_fb_info(&spitz_pxafb_info);
+ 	pxa_set_i2c_info(NULL);
+ 
+-	spitz_dbg_led_marker();
++	spitz_dbg_led_blink(3);  /* init_machine end */
+ }
+ 
+ #if defined(CONFIG_MACH_AKITA) || defined(CONFIG_MACH_BORZOI)
+@@ -917,13 +958,32 @@
+ 	mi->bank[0].size = (64*1024*1024);
+ }
+ 
++static void __init spitz_dbg_map_io(void)
++{
++	pxa_map_io();
++	spitz_dbg_led_blink(1);
++}
++
++static void __init spitz_dbg_init_irq(void)
++{
++	pxa27x_init_irq();
++	spitz_dbg_led_blink(2);
++}
++
++static int __init spitz_dbg_initcall_marker(void)
++{
++	spitz_dbg_led_blink(4);
++	return 0;
++}
++core_initcall(spitz_dbg_initcall_marker);
++
+ #ifdef CONFIG_MACH_SPITZ
+ MACHINE_START(SPITZ, "SHARP Spitz")
+ 	.phys_io	= 0x40000000,
+ 	.io_pg_offst	= (io_p2v(0x40000000) >> 18) & 0xfffc,
+ 	.fixup		= fixup_spitz,
+-	.map_io		= pxa_map_io,
+-	.init_irq	= pxa27x_init_irq,
++	.map_io		= spitz_dbg_map_io,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.init_machine	= spitz_init,
+ 	.timer		= &pxa_timer,
+ MACHINE_END
+@@ -934,8 +994,8 @@
+ 	.phys_io	= 0x40000000,
+ 	.io_pg_offst	= (io_p2v(0x40000000) >> 18) & 0xfffc,
+ 	.fixup		= fixup_spitz,
+-	.map_io		= pxa_map_io,
+-	.init_irq	= pxa27x_init_irq,
++	.map_io		= spitz_dbg_map_io,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.init_machine	= spitz_init,
+ 	.timer		= &pxa_timer,
+ MACHINE_END
+@@ -946,8 +1006,8 @@
+ 	.phys_io	= 0x40000000,
+ 	.io_pg_offst	= (io_p2v(0x40000000) >> 18) & 0xfffc,
+ 	.fixup		= fixup_spitz,
+-	.map_io		= pxa_map_io,
+-	.init_irq	= pxa27x_init_irq,
++	.map_io		= spitz_dbg_map_io,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.init_machine	= akita_init,
+ 	.timer		= &pxa_timer,
+ MACHINE_END

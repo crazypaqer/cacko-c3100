@@ -1,0 +1,49 @@
+# Build artifacts (huge — never commit)
+claude-builds/
+codex-builds/
+built-modules/
+firmware-hw-test/
+qemu-build/
+qemu-logs/
+sources/
+opie-build/
+sd-recovery-dbk/
+nand-restore/
+
+# Image files anywhere
+*.img
+*.img.gz
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+*.deb
+*.ipk
+*.zImage
+zImage*
+*-rootfs*
+
+# OS files
+.DS_Store
+._*
+
+# Build temps
+*.o
+*.a
+*.so
+*.tmp
+*.bak
+*.before-*
+
+# Specific large/temp artifacts
+.tmp-*
+*.bin
+*.ko
+
+# Screenshots (PPM/PNG dumps from QEMU sessions — too many)
+*.ppm
+*-screen-*.png
+*-launcher-*.png
+*-nowizard-*.png
+
+# Logs
+*.log

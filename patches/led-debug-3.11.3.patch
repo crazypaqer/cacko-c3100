@@ -1,0 +1,123 @@
+--- a/arch/arm/mach-pxa/spitz.c
++++ b/arch/arm/mach-pxa/spitz.c
+@@ -54,6 +54,84 @@
+ #include "generic.h"
+ #include "devices.h"
+ 
++/*
++ * HW debug: SCOOP1 LED boot markers for diagnosing kernel hangs on
++ * real Sharp SL-Cxx00 hardware when no UART cable is attached.
++ *
++ * SCOOP1 base 0x10800000 (PXA nCS_4 region):
++ *   GPCR @ +0x20 — direction bits (1 = output)
++ *   GPWR @ +0x24 — output data
++ * Per asm/hardware/scoop.h:
++ *   PA11 = bit 1 = SPITZ_SCP_LED_GREEN
++ *   PA17 = bit 7 = SPITZ_SCP_LED_ORANGE
++ * Toggling both at once maximises the chance of a visible pulse,
++ * since amber is gated through the charger circuit on some models.
++ *
++ * Marker -> blink count mapping:
++ *   1 = pxa27x_map_io()    (paging/iotable_init done)
++ *   2 = pxa27x_init_irq()  (IRQ controller live)
++ *   3 = core_initcall      (subsys init reached)
++ * Visible blink rhythm ~150ms ON / 150ms OFF on PXA270 @ 416MHz.
++ *
++ * Used as a calibration reference against the equivalent 2.6.32 patch:
++ * a 3.11.3 boot lights all three markers in sequence; matching the
++ * blink cadence visually lets us validate that 2.6.32 markers fire
++ * with the same timing on the same physical LEDs.
++ */
++#define SPITZ_DBG_SCOOP1_GPCR	0x10800020
++#define SPITZ_DBG_SCOOP1_GPWR	0x10800024
++#define SPITZ_DBG_LED_BITS	(0x02 | 0x80)
++#define SPITZ_DBG_DELAY_LOOPS	0x01800000UL
++
++static void __init spitz_dbg_led_blink(int n)
++{
++	void __iomem *gpcr = ioremap(SPITZ_DBG_SCOOP1_GPCR, 4);
++	void __iomem *gpwr = ioremap(SPITZ_DBG_SCOOP1_GPWR, 4);
++	int i;
++	volatile unsigned long j;
++
++	if (!gpcr || !gpwr)
++		goto out;
++
++	writel(readl(gpcr) | SPITZ_DBG_LED_BITS, gpcr);
++
++	for (i = 0; i < n; i++) {
++		writel(readl(gpwr) | SPITZ_DBG_LED_BITS, gpwr);
++		for (j = 0; j < SPITZ_DBG_DELAY_LOOPS; j++)
++			cpu_relax();
++		writel(readl(gpwr) & ~SPITZ_DBG_LED_BITS, gpwr);
++		for (j = 0; j < SPITZ_DBG_DELAY_LOOPS; j++)
++			cpu_relax();
++	}
++	for (j = 0; j < SPITZ_DBG_DELAY_LOOPS * 2; j++)
++		cpu_relax();
++
++out:
++	if (gpcr)
++		iounmap(gpcr);
++	if (gpwr)
++		iounmap(gpwr);
++}
++
++static void __init spitz_dbg_map_io(void)
++{
++	pxa27x_map_io();
++	spitz_dbg_led_blink(1);
++}
++
++static void __init spitz_dbg_init_irq(void)
++{
++	pxa27x_init_irq();
++	spitz_dbg_led_blink(2);
++}
++
++static int __init spitz_dbg_initcall_marker(void)
++{
++	spitz_dbg_led_blink(3);
++	return 0;
++}
++core_initcall(spitz_dbg_initcall_marker);
++
+ /******************************************************************************
+  * Pin configuration
+  ******************************************************************************/
+@@ -996,9 +1074,9 @@
+ #ifdef CONFIG_MACH_SPITZ
+ MACHINE_START(SPITZ, "SHARP Spitz")
+ 	.fixup		= spitz_fixup,
+-	.map_io		= pxa27x_map_io,
++	.map_io		= spitz_dbg_map_io,
+ 	.nr_irqs	= PXA_NR_IRQS,
+-	.init_irq	= pxa27x_init_irq,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.handle_irq	= pxa27x_handle_irq,
+ 	.init_machine	= spitz_init,
+ 	.init_time	= pxa_timer_init,
+@@ -1009,9 +1087,9 @@
+ #ifdef CONFIG_MACH_BORZOI
+ MACHINE_START(BORZOI, "SHARP Borzoi")
+ 	.fixup		= spitz_fixup,
+-	.map_io		= pxa27x_map_io,
++	.map_io		= spitz_dbg_map_io,
+ 	.nr_irqs	= PXA_NR_IRQS,
+-	.init_irq	= pxa27x_init_irq,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.handle_irq	= pxa27x_handle_irq,
+ 	.init_machine	= spitz_init,
+ 	.init_time	= pxa_timer_init,
+@@ -1022,9 +1100,9 @@
+ #ifdef CONFIG_MACH_AKITA
+ MACHINE_START(AKITA, "SHARP Akita")
+ 	.fixup		= spitz_fixup,
+-	.map_io		= pxa27x_map_io,
++	.map_io		= spitz_dbg_map_io,
+ 	.nr_irqs	= PXA_NR_IRQS,
+-	.init_irq	= pxa27x_init_irq,
++	.init_irq	= spitz_dbg_init_irq,
+ 	.handle_irq	= pxa27x_handle_irq,
+ 	.init_machine	= spitz_init,
+ 	.init_time	= pxa_timer_init,

@@ -1,0 +1,159 @@
+--- /home/parallels/linux-2.6.32-codex/arch/arm/mach-pxa/spitz.c.orig	2026-05-06 23:17:08.793119384 +0300
++++ /home/parallels/linux-2.6.32-codex/arch/arm/mach-pxa/spitz.c	2026-05-09 00:54:08.879060379 +0300
+@@ -35,6 +35,7 @@
+ 
+ 
+ #include <mach/pxa27x.h>
++#include <mach/pxa2xx-gpio.h>
+ #include <mach/pxa27x-udc.h>
+ #include <mach/reset.h>
+ #include <plat/i2c.h>
+@@ -49,7 +50,27 @@
+ #include "devices.h"
+ #include "sharpsl.h"
+ 
+-static unsigned long spitz_pin_config[] __initdata = {
++static int spitz_kexec_safe __initdata = 1;
++
++static int __init spitz_full_init_setup(char *unused)
++{
++	spitz_kexec_safe = 0;
++	return 1;
++}
++__setup("spitz_full_init", spitz_full_init_setup);
++
++static int __init spitz_kexec_safe_setup(char *str)
++{
++	if (!str || !*str || *str == '1' || *str == 'y' || *str == 'Y')
++		spitz_kexec_safe = 1;
++	else
++		spitz_kexec_safe = 0;
++
++	return 1;
++}
++__setup("spitz_kexec_safe=", spitz_kexec_safe_setup);
++
++static unsigned long spitz_full_pin_config[] __initdata = {
+ 	/* Chip Selects */
+ 	GPIO78_nCS_2,	/* SCOOP #2 */
+ 	GPIO79_nCS_3,	/* NAND */
+@@ -140,6 +161,68 @@
+ 	GPIO1_GPIO | WAKEUP_ON_EDGE_RISE,
+ };
+ 
++static unsigned long spitz_kexec_safe_pin_config[] __initdata = {
++	/*
++	 * Kexecboot leaves the external bus, LCD controller, SCOOPs and CF
++	 * sockets live. Reprogramming those pins as if this was a cold boot can
++	 * lock the bus on real SL-C3100/Borzoi hardware, so keep this list to
++	 * non-bus pins needed for early bring-up.
++	 */
++
++	/* I2S */
++	GPIO28_I2S_BITCLK_OUT,
++	GPIO29_I2S_SDATA_IN,
++	GPIO30_I2S_SDATA_OUT,
++	GPIO31_I2S_SYNC,
++
++	/* MMC/SD root device */
++	GPIO32_MMC_CLK,
++	GPIO112_MMC_CMD,
++	GPIO92_MMC_DAT_0,
++	GPIO109_MMC_DAT_1,
++	GPIO110_MMC_DAT_2,
++	GPIO111_MMC_DAT_3,
++
++	/* GPIOs */
++	GPIO9_GPIO,	/* SPITZ_GPIO_nSD_DETECT */
++	GPIO16_GPIO,	/* SPITZ_GPIO_SYNC */
++	GPIO81_GPIO,	/* SPITZ_GPIO_nSD_WP */
++	GPIO41_GPIO,	/* SPITZ_GPIO_USB_CONNECT */
++	GPIO37_GPIO,	/* SPITZ_GPIO_USB_HOST */
++	GPIO35_GPIO,	/* SPITZ_GPIO_USB_DEVICE */
++	GPIO22_GPIO,	/* SPITZ_GPIO_HSYNC */
++	GPIO94_GPIO,	/* SPITZ_GPIO_CF_CD */
++	GPIO105_GPIO,	/* SPITZ_GPIO_CF_IRQ */
++	GPIO106_GPIO,	/* SPITZ_GPIO_CF2_IRQ */
++
++	/* GPIO matrix keypad */
++	GPIO88_GPIO,	/* column 0 */
++	GPIO23_GPIO,	/* column 1 */
++	GPIO24_GPIO,	/* column 2 */
++	GPIO25_GPIO,	/* column 3 */
++	GPIO26_GPIO,	/* column 4 */
++	GPIO27_GPIO,	/* column 5 */
++	GPIO52_GPIO,	/* column 6 */
++	GPIO103_GPIO,	/* column 7 */
++	GPIO107_GPIO,	/* column 8 */
++	GPIO108_GPIO,	/* column 9 */
++	GPIO114_GPIO,	/* column 10 */
++	GPIO12_GPIO,	/* row 0 */
++	GPIO17_GPIO,	/* row 1 */
++	GPIO91_GPIO,	/* row 2 */
++	GPIO34_GPIO,	/* row 3 */
++	GPIO36_GPIO,	/* row 4 */
++	GPIO38_GPIO,	/* row 5 */
++	GPIO39_GPIO,	/* row 6 */
++
++	/* I2C */
++	GPIO117_I2C_SCL,
++	GPIO118_I2C_SDA,
++
++	GPIO0_GPIO | WAKEUP_ON_EDGE_RISE,	/* SPITZ_GPIO_KEY_INT */
++	GPIO1_GPIO | WAKEUP_ON_EDGE_FALL,	/* SPITZ_GPIO_RESET */
++};
++
+ /*
+  * Spitz SCOOP Device #1
+  */
+@@ -778,24 +861,35 @@
+ 
+ 	PMCR = 0x00;
+ 
+-	/*
+-	 * Preserve the early GPIO sleep/output defaults used by the older
+-	 * SharpSL kernels until the newer PM/LCD stack takes over.
+-	 */
+-	PWER  = 0x00000002;
+-	PFER  = 0x00000000;
+-	PRER  = 0x00000002;
+-	PGSR0 = 0x0158C000;
+-	PGSR1 = 0x00FF0080;
+-	PGSR2 = 0x0001C004;
++	if (spitz_kexec_safe) {
++		printk(KERN_INFO "Spitz: kexec-safe init, preserving PM/PGSR and live bus pins\n");
++
++		/* Stop 3.6MHz and drive HIGH to PCMCIA and CS */
++		PCFR |= PCFR_OPDE;
+ 
+-	/* Stop 3.6MHz and drive HIGH to PCMCIA and CS */
+-	PCFR |= PCFR_OPDE;
++		pxa2xx_mfp_config(ARRAY_AND_SIZE(spitz_kexec_safe_pin_config));
++	} else {
++		printk(KERN_INFO "Spitz: full cold-boot pin and PM init\n");
++
++		/*
++		 * Preserve the early GPIO sleep/output defaults used by the older
++		 * SharpSL kernels until the newer PM/LCD stack takes over.
++		 */
++		PWER  = 0x00000002;
++		PFER  = 0x00000000;
++		PRER  = 0x00000002;
++		PGSR0 = 0x0158C000;
++		PGSR1 = 0x00FF0080;
++		PGSR2 = 0x0001C004;
+ 
+-	pxa2xx_mfp_config(ARRAY_AND_SIZE(spitz_pin_config));
++		/* Stop 3.6MHz and drive HIGH to PCMCIA and CS */
++		PCFR |= PCFR_OPDE;
+ 
+-	/* Keep HSYNC as an input like the older working Spitz kernels. */
+-	gpio_direction_input(SPITZ_GPIO_HSYNC);
++		pxa2xx_mfp_config(ARRAY_AND_SIZE(spitz_full_pin_config));
++
++		/* Keep HSYNC as an input like the older working Spitz kernels. */
++		gpio_direction_input(SPITZ_GPIO_HSYNC);
++	}
+ 
+ 	spitz_init_spi();
+ 

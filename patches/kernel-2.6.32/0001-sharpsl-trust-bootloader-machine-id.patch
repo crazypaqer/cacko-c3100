@@ -1,0 +1,41 @@
+--- a/arch/arm/boot/compressed/head-sharpsl.S
++++ b/arch/arm/boot/compressed/head-sharpsl.S
+@@ -23,6 +23,38 @@
+ 
+ __SharpSL_start:
+ 
++/*
++ * Newer boot paths (QEMU, kexecboot) already pass a valid SharpSL
++ * machine ID in r1, which head.S preserved in r7 before calling here.
++ * Trust known IDs first and only fall back to raw MMIO probing for the
++ * legacy Sharp ROM path that leaves r1 unset.
++ */
++	mov	r0, r7
++	ldr	r6, .POODLEID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .CORGIID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .SHEPHERDID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .HUSKYID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .TOSAID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .SPITZID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .AKITAID
++	cmp	r0, r6
++	beq	.SHARPEND
++	ldr	r6, .BORZOIID
++	cmp	r0, r6
++	beq	.SHARPEND
++
+ /* Check for TC6393 - if found we have a Tosa */
+ 	ldr	r7, .TOSAID
+ 	mov	r1, #0x10000000		@ Base address of TC6393 chip

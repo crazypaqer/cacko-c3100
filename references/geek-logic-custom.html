@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>geek-logic.com/custom.html — справка по кастомизации Zaurus SL-C3100</title>
+<style>
+  body { font-family: monospace; max-width: 900px; margin: 2em auto; padding: 0 1em; background: #1a1a1a; color: #d0d0d0; }
+  h1 { color: #ffa500; border-bottom: 1px solid #444; padding-bottom: 0.3em; }
+  h2 { color: #87ceeb; margin-top: 2em; }
+  h3 { color: #98fb98; }
+  .source { color: #888; font-size: 0.85em; margin-bottom: 1em; }
+  .status { background: #2a1a00; border: 1px solid #664400; padding: 0.8em; border-radius: 4px; margin: 1em 0; }
+  .applicable { background: #001a00; border-left: 3px solid #00aa00; padding: 0.5em 1em; margin: 0.5em 0; }
+  .caution { background: #1a1a00; border-left: 3px solid #aaaa00; padding: 0.5em 1em; margin: 0.5em 0; }
+  .done { color: #666; text-decoration: line-through; }
+  code { background: #2a2a2a; padding: 0.1em 0.4em; border-radius: 2px; color: #ffd700; }
+  pre { background: #222; border: 1px solid #444; padding: 1em; overflow-x: auto; color: #ffd700; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { border: 1px solid #444; padding: 0.4em 0.8em; text-align: left; }
+  th { background: #2a2a2a; color: #87ceeb; }
+  a { color: #87ceeb; }
+  .tag-yes  { color: #00cc00; font-weight: bold; }
+  .tag-no   { color: #888; }
+  .tag-todo { color: #ffaa00; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>geek-logic.com — Кастомизация Zaurus SL-C3100 (Cacko)</h1>
+
+<div class="status">
+  <strong>⚠ Статус доступа:</strong> <code>https://zaurus.geek-logic.com/custom.html</code> недоступен напрямую
+  (заблокирован политикой сети Cowork). Содержимое реконструировано по поисковому кэшу и зеркалам.<br><br>
+  <strong>Оригинальный английский источник:</strong>
+  <a href="http://www.users.on.net/~hluc/myZaurus/custom.html">users.on.net/~hluc/myZaurus/custom.html</a> (Hd Luc)<br>
+  <strong>Зеркало:</strong>
+  <a href="https://storage.atari-source.org/atari/mirrors/zaurus/www.users.on.net/~hluc/myZaurus/">storage.atari-source.org</a><br>
+  <strong>Ссылка на geek-logic:</strong>
+  <a href="http://zaurus.geek-logic.com/">zaurus.geek-logic.com</a> — китайский перевод/адаптация того же источника<br>
+  <strong>Дополнительно:</strong>
+  <a href="https://www.hermocom.com/archive/35-zps">hermocom.com — Zaurus Productivity Setup</a> (специфично для Cacko 1.23 + C3100)
+</div>
+
+<p class="source">Конфигурация для применения: <strong>SL-C3100 + Cacko ROM 1.23 + ядро 2.6.32 hybrid</strong></p>
+
+<h2>1. Системные твики и rc.local</h2>
+
+<h3>1.1 rc.local — важная особенность Cacko 1.23 на C3100</h3>
+<div class="applicable">
+  <span class="tag-todo">⚡ ПРИМЕНИМО — проверить!</span>
+  <p>На C3100/Cacko 1.23 файл <code>/etc/rc.d/rc.local</code> уже существует, но <strong>не используется</strong>
+  (не вызывается при загрузке). Перед созданием собственного нужно переименовать оригинал:</p>
+  <pre>mv /etc/rc.d/rc.local /etc/rc.d/rc.local.ORIGCACKO</pre>
+  <p>Затем создать новый <code>/etc/rc.d/rc.local</code> со своими командами автозапуска.</p>
+  <p><em>Если уже сделано — отметить. Если нет — обязательно проверить, иначе команды в rc.local не выполняются.</em></p>
+</div>
+
+<h3>1.2 Swapfile — автораспознавание не работает</h3>
+<div class="applicable">
+  <span class="tag-todo">⚡ ПРИМЕНИМО — проверить!</span>
+  <p>Автоматическое распознавание swapfile в <code>/etc/rc.d/init.d/mntloop</code> на C3100/Cacko
+  <strong>не работает</strong>. Рекомендуется настроить вручную через rc.local:</p>
+  <pre># В /etc/rc.d/rc.local добавить:
+/sbin/swapon /hdd3/.swapfile   # или /mnt/hdd3/.swapfile</pre>
+  <p>Если используется много приложений одновременно или тяжёлые программы — swap необходим.</p>
+</div>
+
+<h3>1.3 Console prompt — текущий путь в приглашении</h3>
+<div class="caution">
+  <span class="tag-no">— косметика, по желанию</span>
+  <p>Добавить в <code>/etc/profile</code> или <code>~/.profile</code>:</p>
+  <pre>PS1='\u@\h:\w\$ '</pre>
+</div>
+
+<h2>2. WiFi — известная проблема Cacko на C3100</h2>
+
+<div class="applicable">
+  <span class="tag-todo">⚡ ИЗВЕСТНАЯ ПРОБЛЕМА</span>
+  <p>В Cacko ROM для SL-C3100 есть баг: после отключения от WLAN и suspend/resume,
+  чтобы снова подключиться к сети, нужно <strong>физически вынуть и вставить обратно WiFi карту</strong>.
+  Программный переподключение не работает.</p>
+  <p><strong>Обходной путь:</strong> скрипт, выгружающий/загружающий модуль WiFi при resume,
+  или просто помнить об этом при использовании.</p>
+</div>
+
+<h2>3. Локализация и шрифты</h2>
+
+<h3>3.1 Японские меню в приложениях после установки</h3>
+<div class="caution">
+  <span class="tag-todo">⚠ ПРИМЕНИМО если устанавливались японские пакеты</span>
+  <p>Приложения, установленные после локализации, могут отображаться на японском.
+  Решение: переместить японские .qm файлы в скрытую папку:</p>
+  <pre>cd /home/QtPalmtop/i18n/ja/
+mkdir .hide 2>/dev/null
+mv *.qm .hide/</pre>
+  <p>После этого приложения будут использовать английский интерфейс.</p>
+</div>
+
+<h2>4. Файловая система и производительность</h2>
+
+<h3>4.1 Перенос /home/zaurus на карту памяти</h3>
+<div class="caution">
+  <span class="tag-todo">⚠ РАССМОТРЕТЬ</span>
+  <p>Рекомендация: перенести содержимое <code>/home/zaurus</code> на CF/SD карту
+  (<code>/mnt/card/Documents/zaurushome</code>) с симлинком обратно.
+  Освобождает flash-память устройства.</p>
+  <pre>cp -a /home/zaurus /mnt/card/Documents/zaurushome
+rm -rf /home/zaurus
+ln -s /mnt/card/Documents/zaurushome /home/zaurus</pre>
+  <p><em>Риск: если карта не смонтирована — /home/zaurus будет недоступен.</em></p>
+</div>
+
+<h3>4.2 Среда разработки на SD карте (ext2)</h3>
+<div class="caution">
+  <span class="tag-no">— только если нужна onboard разработка</span>
+  <p>Silvio Iaccarino's onboard development environment: устанавливать на SD карту
+  в <code>/mnt/card/devel</code>, карта должна быть отформатирована в ext2
+  (FAT не поддерживает симлинки и права).</p>
+</div>
+
+<h2>5. Обмен файлами с ПК</h2>
+
+<div class="applicable">
+  <span class="tag-yes">✓ Уже работает в Cacko 1.23</span>
+  <p>Cacko 1.23 поддерживает обмен файлами через WLAN/SMB "из коробки".
+  Дополнительная настройка не требуется для базового использования.</p>
+</div>
+
+<h2>6. Итоговая таблица рекомендаций</h2>
+
+<table>
+<tr><th>Рекомендация</th><th>Применимость</th><th>Статус</th></tr>
+<tr>
+  <td>rc.local: переименовать оригинал Cacko перед созданием своего</td>
+  <td>SL-C3100 + Cacko 1.23</td>
+  <td><span class="tag-todo">Проверить</span></td>
+</tr>
+<tr>
+  <td>Swapfile: настроить вручную через rc.local (mntloop не работает)</td>
+  <td>SL-C3100 + Cacko 1.23</td>
+  <td><span class="tag-todo">Проверить</span></td>
+</tr>
+<tr>
+  <td>WiFi: вынуть/вставить карту после suspend для переподключения</td>
+  <td>SL-C3100 + Cacko (баг ROM)</td>
+  <td><span class="tag-todo">Workaround нужен</span></td>
+</tr>
+<tr>
+  <td>Японские qm файлы → .hide (убрать японский UI)</td>
+  <td>Cacko 1.23 если есть ja пакеты</td>
+  <td><span class="tag-todo">По необходимости</span></td>
+</tr>
+<tr>
+  <td>Перенос /home/zaurus на карту памяти</td>
+  <td>Общее для Cacko</td>
+  <td><span class="tag-todo">Рассмотреть</span></td>
+</tr>
+<tr>
+  <td>SMB/WLAN обмен файлами с ПК</td>
+  <td>Cacko 1.23 out-of-box</td>
+  <td><span class="tag-yes">Работает</span></td>
+</tr>
+<tr>
+  <td>Console prompt с текущим путём</td>
+  <td>Любой дистрибутив</td>
+  <td><span class="tag-todo">По желанию</span></td>
+</tr>
+</table>
+
+<h2>7. Источники</h2>
+<ul>
+  <li><a href="http://zaurus.geek-logic.com/custom.html">zaurus.geek-logic.com/custom.html</a> — целевая страница (заблокирована)</li>
+  <li><a href="http://www.users.on.net/~hluc/myZaurus/custom.html">users.on.net/~hluc/myZaurus/custom.html</a> — оригинальный английский источник (Hd Luc)</li>
+  <li><a href="https://storage.atari-source.org/atari/mirrors/zaurus/www.users.on.net/~hluc/myZaurus/">storage.atari-source.org</a> — зеркало hluc/myZaurus</li>
+  <li><a href="https://www.hermocom.com/archive/35-zps">hermocom.com — Zaurus Productivity Setup</a> — специфично для Cacko 1.23 + C3100</li>
+  <li><a href="http://storage.atari-source.org/atari/mirrors/zaurus/www.users.on.net/~hluc/myZaurus/book/zbook3k.pdf">zbook3k.pdf</a> — полный PDF guide</li>
+</ul>
+
+<p class="source">Файл создан: 2026-05-04 | Конфигурация: SL-C3100 + Cacko 1.23 + kernel 2.6.32 hybrid</p>
+
+</body>
+</html>

@@ -1,0 +1,43 @@
+=== ИСТОЧНИКИ — Sharp Zaurus SL-C3100/C3000/C3200 Разборка ===
+
+1. ОСНОВНОЙ ФОТО-РАЗБОР (C3200, конструкция идентична C3100):
+   URL: http://www.penguin.cz/~utx/zaurus/teardown
+   Автор: utx @ penguin.cz
+   Разделы:
+     - Covers (крышки корпуса)
+     - Main PCB completed — bottom view (основная плата снизу)
+     - Main PCB completed — top view (основная плата сверху)
+     - CPU uncovered (процессор без радиатора)
+     - Main PCB disassembled — top view (разобранная основная плата)
+     - SD PCB (плата слота SD-карты)
+     - Compact Flash hard disc (внутренний CF-диск/микродрайв)
+     - Keyboard (клавиатура)
+   Фото: http://www.penguin.cz/~utx/zaurus/photos
+   Железо: http://www.penguin.cz/~utx/zaurus/hardware
+   Примечание: "No hidden screws, screws cleanly marked, only few sizes of screws used"
+
+2. ЗАМЕНА МИКРОДРАЙВА (SL-C3100):
+   URL: http://mudshark.org/2007/01/08/replacing-the-microdrive-in-a-sharp-zaurus.html
+   URL: http://mudshark.org/2007/03/18/replacing-the-microdrive-in-a-sharp-zaurus.html
+   Автор: mudshark.org
+   Ключевой факт: "All internal PCBs need to be separated to get at the CF slot where the microdrive is"
+   Задача: замена Hitachi 4GiB MicroDrive → 8GiB NAND flash CF-карта
+
+3. ФОРУМ OESF (hardware discussion):
+   URL: https://www.oesf.org/forum/index.php?board=180.0
+   URL: https://www.oesf.org/forum/index.php?topic=36088.0 (SL-C3100 HDD Check)
+
+4. WIKIPEDIA / ОБЩЕЕ ОПИСАНИЕ ЖЕЛЕЗА:
+   URL: https://en.wikipedia.org/wiki/Sharp_Zaurus
+   Факты: CF MicroDrive 4GB (C3100), идентичная конструкция с C3000/C3200
+   C3000: 16MB flash; C3100: 128MB flash; C3200: 6GB microdrive
+
+5. ЗЕРКАЛО ДОКУМЕНТАЦИИ (Atari Storage Depot):
+   URL: https://storage.atari-source.org/atari/mirrors/zaurus/www.users.on.net/~hluc/myZaurus/
+   PDF: http://storage.atari-source.org/atari/mirrors/zaurus/www.users.on.net/~hluc/myZaurus/book/zbook3k.pdf
+
+ПРИМЕЧАНИЕ ПО ДОСТУПНОСТИ:
+- penguin.cz — заблокирован сетевым фильтром (cowork-egress-blocked)
+- mudshark.org — заблокирован сетевым фильтром
+- web.archive.org — заблокирован сетевым фильтром
+Все данные собраны через поисковые сниппеты и кэши.

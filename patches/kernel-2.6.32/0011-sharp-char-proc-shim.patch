@@ -1,0 +1,173 @@
+--- /dev/null	2026-05-03 20:46:30.948000001 +0300
++++ /home/parallels/linux-2.6.32-codex/drivers/misc/sharp_char_shim.c	2026-05-09 01:44:22.847061817 +0300
+@@ -0,0 +1,159 @@
++/*
++ * Sharp Zaurus character device shim for SL-C3100 on 2.6.32
++ *
++ * Provides:
++ *   /dev/sharp_buz      - buzzer (stub)
++ *   /dev/sharp_led      - LEDs (stub)
++ *   /dev/sharp_fl       - frontlight (stub)
++ *   /dev/sharp_tm       - touch monitor (stub)
++ *   /dev/sharp_kbdctl   - keyboard control (stub)
++ *
++ * All accept open/ioctl/read/write and return 0 / harmless data so that
++ * Cacko OABI userspace (qpe-patched, atd, etc.) can proceed past their
++ * Sharp-only initialization.
++ *
++ * Also provides procfs entries Sharp userspace expects:
++ *   /proc/apm_bp        - backpack (slave) battery APM emulation
++ *   /proc/apm_bios      - main BIOS APM emulation
++ *   /proc/driver/battery/chg_status - charger plug state
++ */
++#include <linux/module.h>
++#include <linux/miscdevice.h>
++#include <linux/fs.h>
++#include <linux/uaccess.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/init.h>
++#include <linux/sched.h>
++#include <linux/kernel.h>
++
++static long sharp_char_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
++{
++	printk(KERN_INFO"sharp_char_shim: %s ioctl cmd=0x%x arg=0x%lx\n",
++		current->comm, cmd, arg);
++	return 0;
++}
++
++static ssize_t sharp_char_read(struct file *f, char __user *buf, size_t cnt, loff_t *pos)
++{
++	return 0;
++}
++
++static ssize_t sharp_char_write(struct file *f, const char __user *buf, size_t cnt, loff_t *pos)
++{
++	return cnt;
++}
++
++static const struct file_operations sharp_char_fops = {
++	.owner = THIS_MODULE,
++	.unlocked_ioctl = sharp_char_ioctl,
++	.read = sharp_char_read,
++	.write = sharp_char_write,
++	.open = nonseekable_open,
++	.llseek = no_llseek,
++};
++
++static struct miscdevice sharp_devices[] = {
++	{ MISC_DYNAMIC_MINOR, "sharp_buz",     &sharp_char_fops, 0644 },
++	{ MISC_DYNAMIC_MINOR, "sharp_led",     &sharp_char_fops, 0644 },
++	{ MISC_DYNAMIC_MINOR, "sharp_fl",      &sharp_char_fops, 0644 },
++	{ MISC_DYNAMIC_MINOR, "sharp_tm",      &sharp_char_fops, 0644 },
++	{ MISC_DYNAMIC_MINOR, "sharp_kbdctl",  &sharp_char_fops, 0644 },
++};
++
++/*
++ * /proc/apm_bp - same line format as /proc/apm:
++ *   driver_ver apm_ver flags ac_status batt_status batt_flags batt_pct batt_time units
++ * We report: AC plugged (0x01), battery normal (0x00), no charging (0x00), 100%, -1, "?"
++ */
++static int apm_bp_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "1.16 1.2 0x03 0x01 0x00 0x00 100%% -1 ?\n");
++	return 0;
++}
++static int apm_bp_open(struct inode *i, struct file *f)
++{
++	return single_open(f, apm_bp_show, NULL);
++}
++static const struct file_operations apm_bp_fops = {
++	.owner = THIS_MODULE,
++	.open = apm_bp_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static int apm_bios_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "1.16 1.2 0x03 0x01 0x00 0x00 100%% -1 ?\n");
++	return 0;
++}
++static int apm_bios_open(struct inode *i, struct file *f)
++{
++	return single_open(f, apm_bios_show, NULL);
++}
++static const struct file_operations apm_bios_fops = {
++	.owner = THIS_MODULE,
++	.open = apm_bios_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++/* /proc/driver/battery/chg_status — single byte: 0=not charging */
++static int chg_status_show(struct seq_file *m, void *v)
++{
++	seq_printf(m, "0\n");
++	return 0;
++}
++static int chg_status_open(struct inode *i, struct file *f)
++{
++	return single_open(f, chg_status_show, NULL);
++}
++static const struct file_operations chg_status_fops = {
++	.owner = THIS_MODULE,
++	.open = chg_status_open,
++	.read = seq_read,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static struct proc_dir_entry *proc_battery_dir;
++
++static int __init sharp_char_init(void)
++{
++	int i, ret;
++	struct proc_dir_entry *ent;
++
++	for (i = 0; i < ARRAY_SIZE(sharp_devices); i++) {
++		ret = misc_register(&sharp_devices[i]);
++		if (ret)
++			printk(KERN_WARNING"sharp_char_shim: failed to register %s (%d)\n",
++				sharp_devices[i].name, ret);
++		else
++			printk(KERN_INFO"sharp_char_shim: registered /dev/%s\n",
++				sharp_devices[i].name);
++	}
++
++	ent = proc_create("apm_bp", 0444, NULL, &apm_bp_fops);
++	if (ent)
++		printk(KERN_INFO"sharp_char_shim: /proc/apm_bp registered\n");
++
++	ent = proc_create("apm_bios", 0444, NULL, &apm_bios_fops);
++	if (ent)
++		printk(KERN_INFO"sharp_char_shim: /proc/apm_bios registered\n");
++
++	proc_battery_dir = proc_mkdir("driver/battery", NULL);
++	if (proc_battery_dir) {
++		ent = proc_create("driver/battery/chg_status", 0444, NULL,
++				  &chg_status_fops);
++		if (ent)
++			printk(KERN_INFO"sharp_char_shim: /proc/driver/battery/chg_status registered\n");
++	}
++
++	return 0;
++}
++module_init(sharp_char_init);
++
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("Sharp Zaurus character device + procfs shim");
+--- /home/parallels/linux-2.6.32/drivers/misc/Makefile	2026-05-07 20:44:01.867012025 +0300
++++ /home/parallels/linux-2.6.32-codex/drivers/misc/Makefile	2026-05-09 01:44:23.003061817 +0300
+@@ -2,6 +2,8 @@
+ # Makefile for misc devices that really don't fit anywhere else.
+ #
+ 
++obj-y				+= sharp_char_shim.o
++
+ obj-$(CONFIG_IBM_ASM)		+= ibmasm/
+ obj-$(CONFIG_HDPU_FEATURES)	+= hdpuftrs/
+ obj-$(CONFIG_ATMEL_PWM)		+= atmel_pwm.o

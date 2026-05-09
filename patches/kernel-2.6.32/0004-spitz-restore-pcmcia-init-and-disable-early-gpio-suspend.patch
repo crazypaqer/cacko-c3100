@@ -1,0 +1,39 @@
+--- a/arch/arm/mach-pxa/spitz.c
++++ b/arch/arm/mach-pxa/spitz.c
+@@ -230,6 +230,15 @@
+ 	}
+ }
+ 
++static void spitz_pcmcia_init(void)
++{
++	/* Setup default state of GPIO outputs before enabling socket lines. */
++	GPSR(GPIO48_nPOE) = GPIO_bit(GPIO48_nPOE) |
++		GPIO_bit(GPIO49_nPWE) | GPIO_bit(GPIO50_nPIOR) |
++		GPIO_bit(GPIO51_nPIOW) | GPIO_bit(GPIO54_nPCE_2);
++	GPSR(GPIO85_nPCE_1) = GPIO_bit(GPIO85_nPCE_1);
++}
++
+ static void spitz_pcmcia_pwr(struct device *scoop, unsigned short cpr, int nr)
+ {
+ 	/* Only need to override behaviour for slot 0 */
+@@ -255,6 +265,7 @@
+ static struct scoop_pcmcia_config spitz_pcmcia_config = {
+ 	.devs         = &spitz_pcmcia_scoop[0],
+ 	.num_devs     = 2,
++	.pcmcia_init  = spitz_pcmcia_init,
+ 	.power_ctrl   = spitz_pcmcia_pwr,
+ };
+ 
+@@ -727,7 +738,11 @@
+ static struct platform_device *devices[] __initdata = {
+ 	&spitzscoop_device,
+ 	&spitzkbd_device,
+-	&spitz_gpio_keys_device,
++	/*
++	 * Temporary bring-up quirk: avoid immediate KEY_SUSPEND/lid events
++	 * from gpio-keys until early boot on real Borzoi is stable.
++	 */
++	/* &spitz_gpio_keys_device, */
+ 	&spitzled_device,
+ 	&sharpsl_nand_device,
+ 	&sharpsl_rom_device,

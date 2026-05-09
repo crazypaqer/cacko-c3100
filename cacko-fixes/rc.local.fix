@@ -1,0 +1,45 @@
+#!/bin/sh
+# /etc/rc.d/rc.local — для Cacko 1.23 на SL-C3100
+#
+# Этот скрипт штатно НЕ вызывается системой Cacko (известный bug 1.23).
+# Поставить в /etc/rc.d/rc.local + добавить вызов через apply-on-cacko.sh.
+#
+# Безопасен на любом ядре: каждая операция через `|| true` или conditional.
+
+# Определить kernel version, чтобы не пытаться грузить 2.6-модули на 2.4
+KVER=$(uname -r 2>/dev/null)
+case "$KVER" in
+    2.6.*)
+        # === Hybrid path: Cacko rootfs + 2.6.32 kernel ===
+        # Подгрузить наши модули из /lib/modules/2.6.32/
+        modprobe hostap_cs    2>/dev/null || true
+        modprobe libertas_sdio 2>/dev/null || true
+        modprobe btuart_cs    2>/dev/null || true
+        modprobe bcm203x      2>/dev/null || true
+        modprobe serial_cs    2>/dev/null || true
+        modprobe g_ether      2>/dev/null || true   # USB-net к Mac (CDC-ECM)
+        ;;
+    2.4.*)
+        # === Pure Cacko 2.4.20: модули уже автозагружаются Sharp scripts ===
+        # Здесь лучше не дублировать — Cacko hotplug сам справляется с PCMCIA.
+        :
+        ;;
+esac
+
+# === Swap — общее для обоих kernels ===
+# Создать swapfile 32 MB если нет (32 MB разумно для 64 MB RAM):
+if [ ! -f /swapfile ]; then
+    if dd if=/dev/zero of=/swapfile bs=1M count=32 2>/dev/null; then
+        mkswap /swapfile >/dev/null 2>&1
+        chmod 600 /swapfile
+    fi
+fi
+swapon /swapfile 2>/dev/null || true
+swapon -a       2>/dev/null || true
+
+# === USB-network gadget (только на hybrid kernel) ===
+if [ "${KVER%%.*}" -ge 3 ] || [ "${KVER#2.}" != "${KVER}" -a "${KVER#2.}" -ge 6 ]; then
+    /sbin/ifup usb0 2>/dev/null || true
+fi
+
+exit 0

@@ -1,0 +1,41 @@
+From: cacko-c3100 <noreply@local>
+Subject: [PATCH] hw/arm/spitz: report fully-charged battery on borzoi
+
+Stock spitz.c sets BATTERY_VOLT=0xd0 (~4.0V, ~75% on a Li-ion curve)
+and CHARGEON_ACIN=0x80 (~5.0V at the AC sense divider).  Cacko's
+sharpsl_pm + qpe stack checks battery state through MAX1111 ADC and
+sometimes refuses to launch GUI on "low" battery.  Bump the reset
+values so the guest sees a fully-charged + AC-plugged-in state
+unambiguously, which is what we want for emulation anyway (no real
+battery to discharge).
+
+This is the QEMU-side input to the Sharp sharpsl_pm.c driver and to
+mainline 2.6.32 apm-emulation; it does NOT add the Sharp-specific
+APM ioctl 0xcb that qpe also needs (that has to be a kernel patch).
+
+Numbers: ADC is 8-bit unsigned over Vref=2.5V, with a 2:1 divider
+on BATT_VOLT input → 0xf0 ≈ (240/255)*2.5*2 = 4.7V (over-pegged
+for safety) and ACIN 0xa0 ≈ 4.0V which matches "AC connected".
+
+Signed-off-by: cacko-c3100 <noreply@local>
+---
+ hw/arm/spitz.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/hw/arm/spitz.c b/hw/arm/spitz.c
+index aaaaaaaaaa..bbbbbbbbbb 100644
+--- a/hw/arm/spitz.c
++++ b/hw/arm/spitz.c
+@@ -696,9 +696,9 @@
+ #define MAX1111_BATT_TEMP       2
+ #define MAX1111_ACIN_VOLT       3
+
+-#define SPITZ_BATTERY_TEMP      0xe0    /* About 2.9V */
+-#define SPITZ_BATTERY_VOLT      0xd0    /* About 4.0V */
+-#define SPITZ_CHARGEON_ACIN     0x80    /* About 5.0V */
++#define SPITZ_BATTERY_TEMP      0xe0    /* About 2.9V */
++#define SPITZ_BATTERY_VOLT      0xf0    /* About 4.7V — fully charged */
++#define SPITZ_CHARGEON_ACIN     0xa0    /* About 4.0V — AC connected */
+
+ static void spitz_ssp_attach(SpitzMachineState *sms)
+ {

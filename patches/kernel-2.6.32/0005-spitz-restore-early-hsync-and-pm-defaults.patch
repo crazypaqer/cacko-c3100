@@ -1,0 +1,30 @@
+--- a/arch/arm/mach-pxa/spitz.c
++++ b/arch/arm/mach-pxa/spitz.c
+@@ -776,13 +776,27 @@ static void __init common_init(void)
+ 		sharpsl_nand_partitions[1].size = 32 * 1024 * 1024;
+ 	}
+ 
+ 	PMCR = 0x00;
+ 
++	/*
++	 * Preserve the early GPIO sleep/output defaults used by the older
++	 * SharpSL kernels until the newer PM/LCD stack takes over.
++	 */
++	PWER  = 0x00000002;
++	PFER  = 0x00000000;
++	PRER  = 0x00000002;
++	PGSR0 = 0x0158C000;
++	PGSR1 = 0x00FF0080;
++	PGSR2 = 0x0001C004;
++
+ 	/* Stop 3.6MHz and drive HIGH to PCMCIA and CS */
+ 	PCFR |= PCFR_OPDE;
+ 
+ 	pxa2xx_mfp_config(ARRAY_AND_SIZE(spitz_pin_config));
+ 
++	/* Keep HSYNC as an input like the older working Spitz kernels. */
++	gpio_direction_input(SPITZ_GPIO_HSYNC);
++
+ 	spitz_init_spi();
+ 
+ 	platform_add_devices(devices, ARRAY_SIZE(devices));

@@ -1,0 +1,56 @@
+#!/bin/bash
+# usbmode — switch USB port between DEVICE (Mac sees us) and HOST (we read peripherals)
+# Usage: usbmode device | host | status
+#
+# DEVICE: g_file_storage exposes internal HDD (/dev/sda) as USB drive — Mac sees Cacko-style
+# HOST:   ohci-hcd + usb-storage — Zaurus reads USB stick via OTG cable
+
+set -u
+
+# Internal HDD — exposed to Mac via g_file_storage
+INTERNAL_HDD=/dev/sda
+# If sda3 mounted, umount before exposing
+SAFE_UMOUNT="/mnt/sda3 /media/internal /media/sda3"
+
+case "${1:-status}" in
+    device|d)
+        echo "[usbmode] switching to DEVICE mode..."
+        for mp in $SAFE_UMOUNT; do
+            mountpoint -q "$mp" 2>/dev/null && umount "$mp"
+        done
+        /sbin/rmmod ohci_hcd 2>/dev/null
+        /sbin/rmmod usb_storage 2>/dev/null
+        /sbin/rmmod sd_mod 2>/dev/null
+        /sbin/modprobe g_file_storage file="$INTERNAL_HDD" stall=0 removable=1
+        sleep 1
+        echo "[usbmode] DEVICE mode active. Mac sees $INTERNAL_HDD as USB drive."
+        echo "  partitions: $(cat /proc/partitions | grep -E 'sda[0-9]?$' | awk '{print $4}' | tr '\n' ' ')"
+        ;;
+    host|h)
+        echo "[usbmode] switching to HOST mode..."
+        /sbin/rmmod g_file_storage 2>/dev/null
+        /sbin/rmmod g_ether 2>/dev/null
+        /sbin/rmmod g_serial 2>/dev/null
+        sleep 1
+        /sbin/modprobe ohci_hcd
+        /sbin/modprobe usb_storage
+        sleep 1
+        echo "[usbmode] HOST mode active. Use OTG cable + USB peripheral."
+        echo "  After insert USB device: ls /dev/sd*  (excluding $INTERNAL_HDD which is internal)"
+        ;;
+    status|s)
+        echo "[usbmode] current state:"
+        if grep -q '^g_file_storage' /proc/modules 2>/dev/null; then
+            echo "  mode: DEVICE (g_file_storage exposing $INTERNAL_HDD)"
+        elif grep -q '^ohci_hcd' /proc/modules 2>/dev/null; then
+            echo "  mode: HOST (ohci_hcd active, OTG cable expected)"
+            ls -1 /sys/bus/usb/devices/ 2>/dev/null | head
+        else
+            echo "  mode: idle (no USB modules loaded)"
+        fi
+        ;;
+    *)
+        echo "usage: $0 {device|host|status}" >&2
+        exit 1
+        ;;
+esac

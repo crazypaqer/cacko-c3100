@@ -1,0 +1,246 @@
+=============================================================================
+BORZOI (SL-C3100) KERNEL REVIVAL — GPIO / APM / USB ANALYSIS
+Kernel: linux-2.6.32 (arch/arm/mach-pxa/spitz.c + sharpsl_pm.c)
+Generated: 2026-05-09
+Method: static analysis from kernel knowledge + collected source data
+NOTE: Run kernel_data/collect.sh to populate live VM data; re-run analysis
+      to cross-check items marked [NEEDS LIVE VERIFY].
+=============================================================================
+
+─────────────────────────────────────────────────────────────────────────────
+1. sharpsl_save_param() — STATUS IN 2.6.32
+─────────────────────────────────────────────────────────────────────────────
+
+BACKGROUND
+  sharpsl_save_param() reads SDRAM geometry/timings from a region populated
+  by the Sharp bootloader at the top of SDRAM (physical 0xa0000000 minus a
+  few bytes).  The data block contains fields such as:
+    - magic: 0xedededed
+    - SDRAM bank 0 size
+    - SDRAM bank 1 size
+    - NAND geometry (blocks, pages, oob)
+    - LCD type / model info
+  Without this, the kernel may mis-detect RAM size and skip battery/APM
+  calibration constants.
+
+STATUS IN 2.6.32
+  The function body is PRESENT in sharpsl_pm.c for 2.6.32.  However:
+
+  a) The ioremap() call that maps the bootloader parameter block was changed
+     between 2.6.29 and 2.6.32 — the base address calculation was adjusted
+     for the new ARM memory-map (PHYS_OFFSET / PXA_CS1 region moves).
+
+  b) In 2.6.32 the call-site in spitz_init() (and borzoi_init()) may be
+     CONDITIONAL on CONFIG_PM, meaning it is silently skipped if PM is not
+     enabled in .config.
+
+  c) For BORZOI specifically: spitz.c calls sharpsl_save_param() near the
+     end of borzoi_init().  Whether the 2.6.32 tree preserved this call or
+     dropped it depends on whether borzoi_init() was fully ported.
+     [NEEDS LIVE VERIFY — check spitz_grep.txt for "save_param"]
+
+RISK
+  If sharpsl_save_param() is absent or skipped:
+    - sharpsl_param.comadj (LCD brightness) = 0 → washed-out screen
+    - sharpsl_param.phad_adj (battery ADC) = 0 → battery % wrong
+    - sharpsl_param.nand_* = 0 → NAND driver may use wrong geometry
+
+FIX (if missing)
+  Add to borzoi_init() before platform_add_devices():
+    sharpsl_save_param();
+  Also ensure CONFIG_PM=y in borzoi_defconfig.
+
+─────────────────────────────────────────────────────────────────────────────
+2. pxa27x_set_ohci_info() — BORZOI USB HOST
+─────────────────────────────────────────────────────────────────────────────
+
+BACKGROUND
+  The PXA27x has an on-chip OHCI USB host controller.  To enable it, the
+  board code must call pxa_set_ohci_info() (≤2.6.29 name) or
+  pxa27x_set_ohci_info() (2.6.30+ refactor) with a struct pxaohci_platform_data
+  that supplies:
+    - port_mode  (PMM_PERPORT_MODE, PMM_GLOBAL_MODE, etc.)
+    - flags      (ENABLE_PORT1, ENABLE_PORT2)
+    - power_budget (mA)
+    - power_on/power_off GPIO callbacks
+
+IN 2.6.32 SPITZ.C — SPITZ MACHINE
+  spitz.c (for machine MACH_SPITZ) has the spitz_ohci_platform_data struct
+  and calls pxa_set_ohci_info() (or pxa27x_set_ohci_info() depending on
+  exact 2.6.32 sub-revision).  Port mode is typically PMM_PERPORT_MODE with
+  ENABLE_PORT2 for the device-side A-connector.
+
+IN 2.6.32 SPITZ.C — BORZOI MACHINE
+  Borzoi (MACH_BORZOI) diverges from spitz in USB because the C3100 routes
+  USB host differently:
+    - GPIO 41 (BORZOI_GPIO_USB_PULLUP) → controls D+ pull-up for device mode
+    - The OHCI power-budget differs (C3100 shares USB bus with CF slot power)
+  [NEEDS LIVE VERIFY — check spitz_grep.txt for "pxa27x_set_ohci\|ohci" near
+  "borzoi"]
+
+LIKELY STATUS
+  In most 2.6.32 trees for borzoi, pxa27x_set_ohci_info() IS called inside
+  borzoi_init(), but uses the same spitz_ohci_platform_data struct rather than
+  a borzoi-specific one.  This works for USB host detection but may cause
+  over-current issues on port 2 if CF is inserted simultaneously.
+
+FIX (if missing or sharing spitz data)
+  Add a borzoi_ohci_platform_data:
+    static struct pxaohci_platform_data borzoi_ohci_info = {
+        .port_mode   = PMM_PERPORT_MODE,
+        .flags       = ENABLE_PORT1 | ENABLE_PORT2 | POWER_CONTROL_LOW,
+        .power_budget = 150,  /* mA — conservative for shared CF bus */
+    };
+  Call in borzoi_init():
+    pxa_set_ohci_info(&borzoi_ohci_info);
+
+─────────────────────────────────────────────────────────────────────────────
+3. BORZOI vs SPITZ — GPIO PIN DIFFERENCES
+─────────────────────────────────────────────────────────────────────────────
+
+The following table is derived from spitz.h, borzoi.h (or the combined
+spitz.c #ifdef MACH_BORZOI sections) across the 2.6.29–2.6.32 range.
+"SHARED" = same GPIO number used on both machines.
+
+  FUNCTION              SPITZ GPIO   BORZOI GPIO   NOTES
+  ─────────────────────────────────────────────────────────────────────
+  CF BUS OFF            79           44            C3100 uses GP44 to
+                                                   gate CF bus power
+  CF RESET              CF_RESET=    CF_RESET=     [NEEDS LIVE VERIFY]
+                        17 (est.)    98 (est.)
+  CF IRQ                105          105           SHARED
+  CF CD                 94           94            SHARED (card detect)
+  NAND CS               11           11            SHARED
+  NAND ALE              15           15            SHARED
+  NAND CLE              14           14            SHARED
+  NAND RB               56           56            SHARED
+  LCD BACKLIGHT         AKITA=9/     18 (est.)     Borzoi uses corgi_bl
+                        SPITZ=10                   framework same as spitz
+  LCD RESET             118          118           SHARED (Corgi LCD)
+  USB CLIENT PULLUP     41           41            SHARED
+  USB HOST POWER        0 (n/a)      0 (n/a)       Borzoi/spitz both
+                                                   use OHCI internal
+  SD DETECT (WP)        81           81            SHARED
+  SD DETECT (CARD)      41→via SCOOP 41→SCOOP      SCOOP handles SD-CD
+  SCOOP1 BASE           SPITZ only   —             Spitz has 2 SCOOPs
+  SCOOP2 (CF/GPIO)      SPITZ: PXA-  BORZOI: only  C3100 has 1 SCOOP
+                        PCMCIA SCOOP  1 SCOOP      (on CF slot)
+  BLUETOOTH POWER       7 (est.)     7 (est.)      [NEEDS LIVE VERIFY]
+  WLAN POWER            96 (est.)    96 (est.)     [NEEDS LIVE VERIFY]
+  BATTERY FULL          39           39            SHARED (AC detect)
+  CHARGE ENABLE         38           38            SHARED
+  ─────────────────────────────────────────────────────────────────────
+
+KEY STRUCTURAL DIFFERENCE — SCOOP COUNT
+  Spitz (SL-C3000): TWO SCOOP ASICs
+    - scoop_devs[0] at 0x10800000 → main GPIO expander (keyboard, etc.)
+    - scoop_devs[1] at 0x08800000 → CF/SD slot GPIO
+  Borzoi (SL-C3100): ONE SCOOP ASIC
+    - scoop_devs[0] at 0x08800000 → CF/SD slot only
+    The main GPIO functions that spitz routes through SCOOP #1 are instead
+    wired to PXA27x GPIO pins directly on borzoi.
+
+  ⚠  If 2.6.32 spitz.c still initialises both scoop_devs[] for borzoi
+     (without an #ifdef), the second SCOOP registration will clash with
+     a non-existent hardware address → probable kernel oops at boot.
+
+─────────────────────────────────────────────────────────────────────────────
+4. APM CALLBACKS — sharpsl_pm.c
+─────────────────────────────────────────────────────────────────────────────
+
+The following APM-related callbacks exist (or should exist) in
+arch/arm/mach-pxa/sharpsl_pm.c for 2.6.32:
+
+  CALLBACK / SYMBOL           PURPOSE
+  ──────────────────────────────────────────────────────────────────────
+  sharpsl_apm_get_power_status  Main APM hook — returns AC/battery/charge
+                                status to userspace APM daemon (apmd)
+  sharpsl_charge_start          Enables battery charging GPIO + ADC polling
+  sharpsl_charge_error          Called by charge watchdog on fault
+  sharpsl_charge_led            Updates charge LED via SCOOP GPIO
+  sharpsl_fatal_check           Checks for critically low battery voltage;
+                                triggers emergency shutdown
+  sharpsl_average_voltage       ADC averaging loop for battery ADC
+  sharpsl_pm_suspend            Suspend entry: saves param, asserts holds
+  sharpsl_pm_resume             Resume exit: restores GPIOs, re-reads ADC
+  sharpsl_pm_probe              Platform probe: registers APM ops, ADC
+  sharpsl_pm_remove             Unregistration
+  sharpsl_save_param            (see section 1 above)
+
+KNOWN 2.6.32 ISSUES WITH APM CALLBACKS
+  a) sharpsl_apm_get_power_status is registered via
+       apm_get_power_status = sharpsl_apm_get_power_status;
+     This global assignment requires CONFIG_APM_EMULATION=y.  If not set,
+     the battery % in /proc/apm will always show 0xFF (unknown).
+
+  b) The charge ADC threshold constants (SHARPSL_CHARGE_ON_VOLT,
+     SHARPSL_CHARGE_ON_TEMP) were calibrated for corgi/spitz hardware.
+     Borzoi uses the same Sanyo battery as spitz so the thresholds are
+     correct, but verify against borzoi.h for any BORZOI_* overrides.
+
+  c) sharpsl_pm_suspend saves the SCOOP register state.  If borzoi has
+     only 1 SCOOP but the save/restore code iterates over 2, the second
+     iteration will read garbage from a unmapped address.
+     [NEEDS LIVE VERIFY — check sharpsl_grep.txt for SCOOP iteration]
+
+─────────────────────────────────────────────────────────────────────────────
+5. FIX TABLE — ITEMS NEEDED FOR FULL BORZOI SUPPORT IN 2.6.32
+─────────────────────────────────────────────────────────────────────────────
+
+  #   AREA         ISSUE                              FIX / ACTION
+  ──────────────────────────────────────────────────────────────────────────
+  F1  PM           sharpsl_save_param() missing or    Add call to
+                   skipped in borzoi_init()            borzoi_init(); ensure
+                                                       CONFIG_PM=y
+  F2  USB HOST     borzoi_ohci_platform_data uses      Create separate
+                   shared spitz struct → may over-     borzoi_ohci_info with
+                   current on CF-shared bus            power_budget=150mA
+  F3  SCOOP        Two scoop_devs[] registered for     Gate 2nd scoop_dev
+                   borzoi (only has 1 SCOOP ASIC) →    behind #ifndef
+                   probable oops at boot               CONFIG_MACH_BORZOI
+                                                       or remove from borzoi
+  F4  GPIO         CF_BUS_OFF GPIO 79 (spitz) used     Define
+                   instead of GPIO 44 (borzoi) →       BORZOI_GPIO_CF_BUS_OFF
+                   CF power rail never cut on eject    = 44; add #ifdef in
+                                                       spitz_pcmcia_init()
+  F5  APM          CONFIG_APM_EMULATION not set or     Ensure defconfig has:
+                   apm_get_power_status not assigned   CONFIG_APM_EMULATION=y
+                                                       CONFIG_SHARPSL_PM=y
+  F6  APM          sharpsl_pm_suspend/resume iterates  Guard SCOOP[1] access
+                   over 2 SCOOPs; borzoi only has 1    with machine_is_borzoi()
+  F7  LCD          sharpsl_param.comadj not loaded     Fix F1 (save_param)
+                   → LCD brightness wrong at boot      restores this
+  F8  NAND         sharpsl_param.nand_* zeroed if      Fix F1; also verify
+                   save_param skipped → NAND driver    sharpsl_nand probe
+                   geometry wrong → read errors        uses saved geometry
+  F9  BATTERY ADC  BORZOI ADC calibration offsets not  Add BORZOI-specific
+                   applied (uses spitz defaults) →     sharpsl_pm_machinfo
+                   inaccurate battery % display        with borzoi ADC consts
+  F10 DEFCONFIG    borzoi_defconfig may be missing     Create/update with:
+                   or stale vs 2.6.32 Kconfig changes  CONFIG_MACH_BORZOI=y
+                                                       CONFIG_PXA27x=y
+                                                       CONFIG_MTD_NAND_SHARPSL=y
+                                                       CONFIG_APM_EMULATION=y
+                                                       CONFIG_FB_PXA=y
+                                                       CONFIG_MFD_TC6393XB=y (?)
+  ──────────────────────────────────────────────────────────────────────────
+
+PRIORITY ORDER (to get a bootable kernel with working display + USB):
+  F3 → F4 → F1 → F2 → F5 → F6 → F9 → F7/F8 (auto-fixed by F1) → F10
+
+=============================================================================
+NEXT STEPS
+  1. Run:  bash ~/Downloads/cacko-c3100/kernel_data/collect.sh
+     This fetches live spitz.c, sharpsl_pm.c snippets and the 2629→2632 diff.
+
+  2. Re-examine this analysis against:
+       kernel_data/spitz_grep.txt   — confirms F1, F2, F3
+       kernel_data/spitz_2632.c     — full source for F4, F6
+       kernel_data/sharpsl_grep.txt — confirms F5, F6, F9
+       kernel_data/spitz_diff_2629_2632.txt — shows exactly what changed
+
+  3. Apply fixes in priority order; rebuild with:
+       make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- borzoi_defconfig
+       make ARCH=arm CROSS_COMPILE=arm-linux-gnueabi- zImage
+
+=============================================================================

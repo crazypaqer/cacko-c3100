@@ -1,0 +1,159 @@
+From: cacko-c3100 <noreply@local>
+Subject: [PATCH 0010] arm/pxa: map zero page at 0xef080000 for Sharp userspace compat
+
+Qt/Embedded 2.3.2 (libqte.so.2.3.2 from Cacko 1.23) contains hardcoded
+direct accesses to virtual address 0xef080000 from userspace.  The accesses
+are in QMemoryManager::refFont() and related font-management code.
+
+Under the original Sharp 2.4.20 kernel this region was mapped into every
+user process as a read-only "Sharp Parameter Area" containing hardware
+configuration data (font table pointers, display parameters, etc.).
+Upstream 2.6.x removed this mapping, which causes a translation fault
+(FSR=0x5, SIGSEGV) when the old userspace binary runs:
+
+  qpe-patched[PID]: unhandled page fault (11) at 0xef080010, code 0x5
+  pgd = c3b74000
+  [ef080010] *pgd=00000000
+
+The fix: allocate a zero-filled page at boot time and insert it into the
+kernel's init_mm page tables at 0xef080000 with user-readable (PL0) access.
+Since kernel-space PTEs are shared across all processes (same as the ARM
+exception vector page at 0xffff0000), every process automatically inherits
+the mapping.
+
+With a zero page:
+  - QMemoryManager reads zero from [0xef080010] (font count = 0)
+  - Font table loop is skipped (empty table, not a crash)
+  - All subsequent reads from [0xef080000..0xef080fff] return 0
+  - Execution continues past the font initialization code
+
+The second literal 0xef080014 is inside the same 4KB page and is also
+covered by this mapping.
+
+Signed-off-by: cacko-c3100 <noreply@local>
+---
+
+--- /dev/null
++++ b/arch/arm/mach-pxa/spitz_sharp_compat.c
+@@ -0,0 +1,103 @@
++/*
++ * spitz_sharp_compat.c — Sharp Zaurus userspace compatibility shim.
++ *
++ * Maps a read-only zero page at virtual 0xef080000 in the kernel page
++ * tables so that Cacko 1.23 QPe binaries (which directly access that
++ * address) do not crash with SIGSEGV.
++ *
++ * Background: the original Sharp 2.4.20 kernel for Borzoi/Spitz exposed
++ * NAND-backed hardware parameters at a fixed virtual address reachable
++ * from userspace.  Upstream 2.6.x removed that mapping.  Rather than
++ * patching every QPe binary we restore the kernel-side mapping with
++ * zero / safe-default content.
++ */
++
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/mm.h>
++#include <linux/page-flags.h>
++#include <linux/gfp.h>
++#include <linux/string.h>
++#include <asm/pgtable.h>
++#include <asm/pgalloc.h>
++#include <asm/tlbflush.h>
++#include <asm/cacheflush.h>
++
++#define SHARP_PARAM_VIRT   0xef080000UL
++#define SHARP_PARAM_SIZE   PAGE_SIZE
++
++/*
++ * Fake Sharp Parameter Block.
++ * Layout inferred from libqte.so.2.3.2 QMemoryManager::refFont() disassembly:
++ *
++ *   offset +0x00 : u32  – unknown header (read but not used critically)
++ *   offset +0x04 : u32  – unknown
++ *   offset +0x08 : u32  – unknown
++ *   offset +0x0c : u32  – unknown
++ *   offset +0x10 : u32  – font_entry_count  (ldr r2, [r6, #16])
++ *                         used as: table_size = font_entry_count * 4
++ *                         zero → empty table, loop skipped safely
++ *   offset +0x14 : ptr[] – font entry array base  (ldr r3, [r7, r5 lsl 2])
++ *                         zero → NULL entries, loop terminates immediately
++ *   rest         : 0x00  – unused / safe
++ *
++ * Keeping everything zero gives the font manager an empty-but-valid table.
++ */
++static u8 sharp_param_data[SHARP_PARAM_SIZE] __initdata = { 0 };
++
++static int __init spitz_sharp_param_init(void)
++{
++	struct page *page;
++	void *kaddr;
++	pgd_t *pgd;
++	pmd_t *pmd;
++	pte_t *ptep, pte_val;
++	unsigned long vaddr = SHARP_PARAM_VIRT;
++
++	if (!machine_is_borzoi() && !machine_is_spitz() && !machine_is_akita())
++		return 0;
++
++	/* Allocate a physically-backed page; copy our (zeroed) param data */
++	page = alloc_page(GFP_KERNEL | __GFP_ZERO);
++	if (!page) {
++		pr_err("sharp-param: failed to alloc page\n");
++		return -ENOMEM;
++	}
++	kaddr = page_address(page);
++	memcpy(kaddr, sharp_param_data, sizeof(sharp_param_data));
++
++	/*
++	 * Walk / create the kernel page-table path for vaddr.
++	 * We use init_mm (the kernel master page table) so that the mapping
++	 * is inherited by all user processes via the shared kernel half.
++	 */
++	pgd = pgd_offset_k(vaddr);
++
++	/* Ensure a PMD exists (pgd == pmd on 2-level ARM with 1MB sections) */
++	pmd = pmd_offset(pgd, vaddr);
++	if (pmd_none(*pmd)) {
++		pte_t *new_pte = pte_alloc_one_kernel(&init_mm, vaddr);
++		if (!new_pte) {
++			__free_page(page);
++			pr_err("sharp-param: failed to alloc PTE table\n");
++			return -ENOMEM;
++		}
++		pmd_populate_kernel(&init_mm, pmd, new_pte);
++		flush_pmd_entry(pmd);
++	}
++
++	ptep = pte_offset_kernel(pmd, vaddr);
++
++	/*
++	 * Build a PTE: present, young, USER-readable (AP = user-read-only).
++	 * L_PTE_USER without L_PTE_WRITE gives AP = 10b (privileged RW,
++	 * user RO) which is what the original Sharp kernel used.
++	 * L_PTE_MT_WRITETHROUGH: cached, no write-allocate – safe for a
++	 * read-only fake device area.
++	 */
++	pte_val = mk_pte(page, __pgprot(L_PTE_PRESENT |
++					 L_PTE_YOUNG    |
++					 L_PTE_USER     |
++					 L_PTE_READ     |
++					 L_PTE_MT_WRITETHROUGH));
++	set_pte_at(&init_mm, vaddr, ptep, pte_val);
++
++	/* Flush TLB and I/D caches for the new mapping */
++	local_flush_tlb_kernel_range(vaddr, vaddr + PAGE_SIZE);
++	flush_cache_all();
++
++	pr_info("sharp-param: mapped zero page at 0x%lx (pfn %lu) "
++		"for Cacko/QPe compat\n", vaddr, page_to_pfn(page));
++	return 0;
++}
++device_initcall(spitz_sharp_param_init);
+
+--- a/arch/arm/mach-pxa/Makefile
++++ b/arch/arm/mach-pxa/Makefile
+@@ -50,6 +50,7 @@ obj-$(CONFIG_MACH_SPITZ)	+= spitz.o
+ obj-$(CONFIG_MACH_BORZOI)	+= spitz.o
+ obj-$(CONFIG_MACH_AKITA)	+= spitz.o
+ obj-$(CONFIG_MACH_TOSA)		+= tosa.o
++obj-$(CONFIG_MACH_BORZOI)	+= spitz_sharp_compat.o

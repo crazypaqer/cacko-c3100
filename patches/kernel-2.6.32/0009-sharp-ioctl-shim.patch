@@ -1,0 +1,151 @@
+From: Local
+Subject: [PATCH 0009 v2] Sharp Zaurus ioctl shim + qpe diagnostic traces
+
+v2 of the Sharp APM/pxafb ioctl shim plus diagnostic printk that traces
+every open and do_exit of any process whose comm starts with qpe.
+Used to debug Cacko qpe-patched startup under QEMU borzoi.
+
+Changes vs v1:
+- apm_ioctl: APM_IOC_GET_HINGE_STATE (cmd 0x413c) now returns 3
+  i.e. SWA SWB high bits set, which Sharp encodes as laptop hinge
+  fully open (lid up).  Earlier returning 0 was interpreted as closed.
+- APM_IOC_GET_AC_STATUS (cmd 0x410a) returns 1 (AC plugged in).
+- All other A magic ioctls still return 0.
+
+Diagnostic probes (NOT for production - emit pr_info per syscall):
+- fs/open.c do_sys_open: comm starts with qpe → log open path + flags + fd.
+- kernel/exit.c do_exit: comm starts with qpe → log pid+comm+exit code.
+
+Verified outcomes on QEMU borzoi + Cacko OABI rootfs:
+- qpe-patched parent opens /dev/fb0 successfully (fd 4).
+- All Sharp APM ioctls return non-error including HINGE_STATE = 3.
+- qpe-patched parent exits with status 255 after spawning child.
+- Renamed child qpe runs longer, scans /proc/N/cmdline (QCop peer lookup),
+  then is killed by SIGTERM.  Source of SIGTERM unknown.
+
+Layer 2 problem: child qpe never paints /dev/fb0.  Either Qt/E mmap fails
+silently or QtEmbedded waits for QCop server registration that never
+completes (no QtPalmtop helper apps under QEMU).  Next step requires
+qpe binary disassembly or rebuilding Qt/E 2.3.2 against 2.6.32 fbdev API.
+
+
+--- 1) drivers/char/apm-emulation.c ---
+--- /tmp/apm-emulation.c.orig	2026-05-07 15:02:57.839002267 +0300
++++ /home/parallels/linux-2.6.32/drivers/char/apm-emulation.c	2026-05-07 15:46:01.083003499 +0300
+@@ -262,6 +262,9 @@
+  *   This IOCTL is overloaded, and performs two functions.  It is used to:
+  *     - initiate a suspend
+  *     - acknowledge a suspend read from /dev/apm_bios.
++ *
++ * Sharp Zaurus userspace (Cacko/Qpe/QtPalmtop) issues many additional
++ * ioctls on the 'A' magic.  Stub them out so that init/qpe do not abort.
+  *   Only when everyone who has opened /dev/apm_bios with write permission
+  *   has acknowledge does the actual suspend happen.
+  */
+@@ -271,7 +274,36 @@
+ 	struct apm_user *as = filp->private_data;
+ 	int err = -EINVAL;
+ 
+-	if (!as->suser || !as->writer)
++	/*
++	 * Sharp Zaurus shim: any ioctl with magic 'A' that is not the
++	 * upstream APM_IOC_SUSPEND is a Cacko/QPe poke at battery /
++	 * autopower / wakeup-source state.  Return success so userspace
++	 * does not exit.  Only ioctls outside the 'A' magic still require
++	 * the standard suid+writer check.
++	 */
++	if (_IOC_TYPE(cmd) == 'A' && cmd != APM_IOC_SUSPEND) {
++		int ret = 0;
++		/*
++		 * Sharp uses ioctl return value (not arg) to convey small
++		 * status words.  Spitz/Borzoi APM_IOC_GET_HINGE_STATE encodes
++		 * SWA|SWB GPIO bits: 3 = both high = hinge fully open / lid up.
++		 * APM_IOC_GET_AC_STATUS returns 1 when AC is plugged in.
++		 * Other ioctls return 0 (no event / no autopower change).
++		 */
++		switch (_IOC_NR(cmd)) {
++		case 60: /* APM_IOC_GET_HINGE_STATE - laptop fully open */
++			ret = 3;
++			break;
++		case 10: /* APM_IOC_GET_AC_STATUS - AC plugged in */
++			ret = 1;
++			break;
++		}
++		pr_info("sharp-apm-shim: %s cmd=0x%x nr=%u arg=0x%lx -> %d\n",
++			current->comm, cmd, _IOC_NR(cmd), arg, ret);
++		return ret;
++	}
++
++	if (cmd == APM_IOC_SUSPEND && (!as->suser || !as->writer))
+ 		return -EPERM;
+ 
+ 	switch (cmd) {
+
+--- 2) drivers/video/pxafb.c ---
+--- /home/parallels/linux-2.6.32-codex/drivers/video/pxafb.c	2009-12-03 06:51:21.000000000 +0300
++++ /home/parallels/linux-2.6.32/drivers/video/pxafb.c	2026-05-07 15:15:25.723002623 +0300
+@@ -580,6 +580,28 @@
+ 	return 0;
+ }
+ 
++/*
++ * Sharp Zaurus shim: Cacko/QPe/QtPalmtop calls Sharp-only fb ioctls
++ * (rotation, backlight, sharp blank).  They all live on the 'F' magic.
++ * Stock fbmem.c rejects unknown 'F' codes with -ENOTTY which causes
++ * Qt/E to abort.  Return 0 for any unknown 'F' ioctl.
++ */
++static int pxafb_ioctl(struct fb_info *info, unsigned int cmd, unsigned long arg)
++{
++	switch (cmd) {
++	case FBIOGET_VSCREENINFO:
++	case FBIOPUT_VSCREENINFO:
++	case FBIOGET_FSCREENINFO:
++	case FBIOGETCMAP:
++	case FBIOPUTCMAP:
++	case FBIOBLANK:
++		return -ENOTTY;
++	}
++	pr_info("sharp-pxafb-shim: %s cmd=0x%x type=0x%x nr=0x%x arg=0x%lx\n",
++		current->comm, cmd, _IOC_TYPE(cmd), _IOC_NR(cmd), arg);
++	return 0;
++}
++
+ static struct fb_ops pxafb_ops = {
+ 	.owner		= THIS_MODULE,
+ 	.fb_check_var	= pxafb_check_var,
+@@ -590,6 +612,7 @@
+ 	.fb_copyarea	= cfb_copyarea,
+ 	.fb_imageblit	= cfb_imageblit,
+ 	.fb_blank	= pxafb_blank,
++	.fb_ioctl	= pxafb_ioctl,
+ };
+ 
+ #ifdef CONFIG_FB_PXA_OVERLAY
+
+--- 3) kernel/exit.c (diagnostic trace) ---
+--- /home/parallels/linux-2.6.32-codex/kernel/exit.c	2009-12-03 06:51:21.000000000 +0300
++++ /home/parallels/linux-2.6.32/kernel/exit.c	2026-05-07 15:28:13.375002989 +0300
+@@ -890,6 +890,10 @@
+ 	struct task_struct *tsk = current;
+ 	int group_dead;
+ 
++	if (tsk->comm[0] == 'q' && tsk->comm[1] == 'p' && tsk->comm[2] == 'e')
++		pr_info("qpe-trace: do_exit pid=%d comm=%s code=0x%lx\n",
++			tsk->pid, tsk->comm, code);
++
+ 	profile_task_exit(tsk);
+ 
+ 	WARN_ON(atomic_read(&tsk->fs_excl));
+
+--- 4) fs/open.c (diagnostic trace) ---
+--- /home/parallels/linux-2.6.32-codex/fs/open.c	2009-12-03 06:51:21.000000000 +0300
++++ /home/parallels/linux-2.6.32/fs/open.c	2026-05-07 15:28:56.739003010 +0300
+@@ -1045,6 +1045,8 @@
+ 				fd_install(fd, f);
+ 			}
+ 		}
++		if (current->comm[0]=='q' && current->comm[1]=='p' && current->comm[2]=='e')
++			pr_info("qpe-trace: open(\"%s\", 0x%x) = %d\n", tmp, flags, fd);
+ 		putname(tmp);
+ 	}
+ 	return fd;

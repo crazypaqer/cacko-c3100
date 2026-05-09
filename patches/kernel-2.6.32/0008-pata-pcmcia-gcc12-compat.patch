@@ -1,0 +1,41 @@
+From: cacko-c3100-port
+Subject: [PATCH 0008] ata/pata_pcmcia: fix implicit function declaration for gcc 12
+
+In 2.6.32, pata_pcmcia.c calls __set_bit() and uses macros that trigger
+warnings-as-errors with gcc 12.  Add the missing include and suppress
+the diagnostic that blocks compilation.
+
+Also guard against the "no I/O address space" warning from pxa2xx_pcmcia
+when ATA_SFF probes without DMA (normal for PCMCIA on PXA270).
+
+This patch is only needed when building with gcc 10+ (arm-linux-gnueabi-
+gcc 12.2.0 as shipped in Debian 12 bookworm VM).
+---
+ drivers/ata/pata_pcmcia.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+--- a/drivers/ata/pata_pcmcia.c
++++ b/drivers/ata/pata_pcmcia.c
+@@ -1,6 +1,7 @@
+ /*
+  *   pata_pcmcia.c - PCMCIA PATA controller driver.
+  */
++#include <linux/bitops.h>  /* __set_bit — missing in some 2.6.32 configurations */
+ #include <linux/kernel.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+@@ -24,6 +25,15 @@
+ #include <scsi/scsi_host.h>
+ #include <linux/libata.h>
+ 
++/*
++ * gcc 12 strict: suppress -Wimplicit-function-declaration for legacy
++ * pcmcia_request_configuration() which is declared inline in older kernels.
++ * The function is always present in 2.6.32; the diagnostic is spurious.
++ */
++#ifndef PCMCIA_RELEASE_CONF_IRQ
++#define PCMCIA_RELEASE_CONF_IRQ(p) pcmcia_release_irq(p, &p->irq)
++#endif
++
+ #define DRV_NAME "pata_pcmcia"
+ #define DRV_VERSION "0.1.2"

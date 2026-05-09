@@ -1,0 +1,92 @@
+--- a/arch/arm/boot/compressed/head.S	2026-05-08 15:59:45.623045090 +0300
++++ b/arch/arm/boot/compressed/head.S	2026-05-08 16:00:06.691045100 +0300
+@@ -801,6 +801,12 @@
+ 		W(b)	__armv4_mmu_cache_off
+ 		W(b)	__armv4_mmu_cache_flush
+ 
++		.word	0x69050000		@ XScale PXA255/PXA270
++		.word	0xfffff000
++		W(b)	__armv4_mmu_cache_on
++		W(b)	__armv4_mmu_cache_off
++		W(b)	__armv5tej_mmu_cache_flush
++
+ 		.word	0x00050000		@ ARMv5TE
+ 		.word	0x000f0000
+ 		W(b)	__armv4_mmu_cache_on
+@@ -1036,31 +1042,6 @@
+ 		mov	pc, lr
+ 
+ __armv4_mmu_cache_flush:
+-	@ HW DEBUG entry marker: set AMBER ONLY â if we see AMBER, we entered func
+-	ldr	r10, .DBG_GPWR_FENT
+-	ldr	r11, [r10]
+-	bic	r11, r11, #0x02
+-	orr	r11, r11, #0x80
+-	str	r11, [r10]
+-	b	1009f
+-.DBG_GPWR_FENT:	.word	0x10800024
+-1009:
+-	@ HW FIX: skip cache flush entirely â see if kernel boots without it
+-	@ Set BOTH OFF marker to indicate we returned
+-	ldr	r10, .DBG_GPWR_FRET
+-	ldr	r11, [r10]
+-	bic	r11, r11, #0x82
+-	str	r11, [r10]
+-	b	1019f
+-.DBG_GPWR_FRET:	.word	0x10800024
+-1019:
+-	mov	pc, lr		@ immediate return, no cache flush
+-	@ original code below (unreachable)
+-	@ HW FIX: XScale PXA270 — sw flush loop hangs (r2 calc wrong on this CPU)
+-	@ Use XScale-specific clean+invalidate D cache via CP15 c7,c14,0
+-	mcr	p15, 0, r0, c7, c14, 0	@ clean+invalidate D cache (XScale)
+-	b	__armv4_skip_swflush
+-	@ original code below (kept for reference, not reached)
+ 		mov	r2, #64*1024		@ default: 32K dcache size (*2)
+ 		mov	r11, #32		@ default: 32 byte line size
+ 		mrc	p15, 0, r3, c0, c0, 1	@ read cache type
+@@ -1087,44 +1068,9 @@
+ 		teq	r1, r2
+ 		bne	1b
+ 
+-__armv4_skip_swflush:
+-		@ HW DEBUG: pre-cache CP15, set BOTH ON (was GREEN ONLY pre-cache_clean_flush)
+-		ldr	r10, .DBG_GPWR_CP15A
+-		ldr	r11, [r10]
+-		orr	r11, r11, #0x82
+-		str	r11, [r10]
+-		b	1010f
+-.DBG_GPWR_CP15A:	.word	0x10800024
+-1010:
+ 		mcr	p15, 0, r1, c7, c5, 0	@ flush I cache
+-		@ HW DEBUG: post-flush-I, set AMBER ONLY
+-		ldr	r10, .DBG_GPWR_CP15B
+-		ldr	r11, [r10]
+-		bic	r11, r11, #0x02
+-		orr	r11, r11, #0x80
+-		str	r11, [r10]
+-		b	1011f
+-.DBG_GPWR_CP15B:	.word	0x10800024
+-1011:
+ 		mcr	p15, 0, r1, c7, c6, 0	@ flush D cache
+-		@ HW DEBUG: post-flush-D, set GREEN ONLY
+-		ldr	r10, .DBG_GPWR_CP15C
+-		ldr	r11, [r10]
+-		bic	r11, r11, #0x80
+-		orr	r11, r11, #0x02
+-		str	r11, [r10]
+-		b	1012f
+-.DBG_GPWR_CP15C:	.word	0x10800024
+-1012:
+ 		mcr	p15, 0, r1, c7, c10, 4	@ drain WB
+-		@ HW DEBUG: post-drain-WB, BOTH OFF (= drain WB completed)
+-		ldr	r10, .DBG_GPWR_CP15D
+-		ldr	r11, [r10]
+-		bic	r11, r11, #0x82
+-		str	r11, [r10]
+-		b	1013f
+-.DBG_GPWR_CP15D:	.word	0x10800024
+-1013:
+ 		mov	pc, lr
+ 
+ __armv3_mmu_cache_flush:

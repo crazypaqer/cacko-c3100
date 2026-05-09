@@ -1,0 +1,28 @@
+--- a/arch/arm/kernel/head.S
++++ b/arch/arm/kernel/head.S
+@@ -296,6 +296,17 @@
+ 	 * via a serial console before paging_init.
+ 	 */
+ 	ldr	r3, [r8, #MACHINFO_PGOFFIO]
++#ifdef CONFIG_ARCH_PXA
++	/*
++	 * Mapping the full PXA I/O window up to 0xffffffff clobbers the
++	 * 0xffff0000 high-vectors slot before the real vectors page exists.
++	 * One section is enough for the early UART block.
++	 */
++	add	r0, r4, r3
++	ldr	r3, [r8, #MACHINFO_PHYSIO]
++	orr	r3, r3, r7
++	str	r3, [r0]
++#else
+ 	add	r0, r4, r3
+ 	rsb	r3, r3, #0x4000			@ PTRS_PER_PGD*sizeof(long)
+ 	cmp	r3, #0x0800			@ limit to 512MB
+@@ -307,6 +318,7 @@
+ 	add	r3, r3, #1 << 20
+ 	teq	r0, r6
+ 	bne	1b
++#endif
+ #if defined(CONFIG_ARCH_NETWINDER) || defined(CONFIG_ARCH_CATS)
+ 	/*
+ 	 * If we're using the NetWinder or CATS, we also need to map

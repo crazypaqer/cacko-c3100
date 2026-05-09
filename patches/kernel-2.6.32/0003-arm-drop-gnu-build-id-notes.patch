@@ -1,0 +1,20 @@
+--- a/arch/arm/boot/compressed/vmlinux.lds.in
++++ b/arch/arm/boot/compressed/vmlinux.lds.in
+@@ -11,6 +11,7 @@ ENTRY(_start)
+ SECTIONS
+ {
+   /DISCARD/ : {
++    *(.note.gnu.build-id)
+     *(.ARM.exidx*)
+     *(.ARM.extab*)
+   }
+--- a/arch/arm/kernel/vmlinux.lds.S
++++ b/arch/arm/kernel/vmlinux.lds.S
+@@ -71,6 +71,7 @@ SECTIONS
+ 
+ 	/DISCARD/ : {			/* Exit code and data		*/
+ 		EXIT_TEXT
++		*(.note.gnu.build-id)
+ 		EXIT_DATA
+ 		*(.exitcall.exit)
+ 		*(.discard)
