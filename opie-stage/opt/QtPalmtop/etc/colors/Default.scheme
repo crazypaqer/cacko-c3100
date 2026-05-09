@@ -1,0 +1,9 @@
+[Colors]
+Background = #d4d0c8
+Button = #d4d0c8
+Foreground = #000000
+Highlight = #000080
+HighlightedText = #ffffff
+ButtonText = #000000
+Base = #ffffff
+Text = #000000

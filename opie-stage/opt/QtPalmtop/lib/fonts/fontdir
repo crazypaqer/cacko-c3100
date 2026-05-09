@@ -1,0 +1,30 @@
+fixed 5x7.bdf           BDF n 50 70  u
+fixed 6x13.bdf          BDF n 50 120 u
+
+micro 4x6.bdf           BDF n 50 60  u
+
+helvetica trebuc.ttf    FT  n 50 0   su  100,120,140,160,180,200,220,240,260,280
+helvetica trebucbd.ttf  FT  n 75 0   su  100,120,140,160,180,200,220,240,260,280
+helvetica trebucit.ttf  FT  y 50 0   su  100,120,140,160,180,200,220,240,260,280
+helvetica trebucbi.ttf  FT  y 75 0   su  100,120,140,160,180,200,220,240,260,280
+
+smallsmooth verdana.ttf   FT  n 50 0  su  80,90,100,120,140,160,180,200,220,180,240,260,280
+smoothtimes times.ttf    FT  n 50 0   su  80,100,120,140,160,170,180,200,220,180,240,260,280
+
+#smallsmooth verdana.ttf	FT n 50 0 su 90
+
+#smoothtimes times.ttf	FT n 50 0 su 100,170
+
+#smallsmooth verdana.ttf   FT  n 50 0  su  80,100,120,140,160,180,200,220,180,240,260,280
+#smallsmooth verdanab.ttf  FT  n 75 0  su  80,100,120,140,160,180,200,220,180,240,260,280
+#smallsmooth verdanai.ttf  FT  y 50 0  su  80,100,120,140,160,180,200,220,180,240,260,280
+#smallsmooth verdanaz.ttf  FT  y 75 0  su  80,100,120,140,160,180,200,220,180,240,260,280
+
+#smoothtimes times.ttf    FT  n 50 0   su  80,100,120,140,160,180,200,220,180,240,260,280
+#smoothtimes timesbd.ttf  FT  n 75 0   su  80,100,120,140,160,180,200,220,180,240,260,280
+#smoothtimes timesi.ttf   FT  y 50 0   su  80,100,120,140,160,180,200,220,180,240,260,280
+#smoothtimes timesbi.ttf  FT  y 75 0   su  80,100,120,140,160,180,200,220,180,240,260,280
+
+#smoothtimes timesbd.ttf	FT n 75 0 su 170,250,440
+#smoothtimes timesi.ttf	FT y 50 0 su
+#smoothtimes timesbi.ttf	FT y 75 0 su

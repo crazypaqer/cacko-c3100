@@ -5,7 +5,6 @@ built-modules/
 firmware-hw-test/
 qemu-build/
 qemu-logs/
-sources/
 opie-build/
 sd-recovery-dbk/
 nand-restore/
@@ -13,14 +12,19 @@ nand-restore/
 # Image files anywhere
 *.img
 *.img.gz
-*.tar.gz
-*.tar.bz2
-*.tar.xz
 *.deb
 *.ipk
 *.zImage
 zImage*
 *-rootfs*
+
+# Big tarballs by default (allow only sources/ and opie-stage/)
+*.tar.gz
+*.tar.bz2
+*.tar.xz
+!sources/*.tar.gz
+!sources/*.tar.bz2
+!sources/*.tar.xz
 
 # OS files
 .DS_Store
@@ -29,14 +33,15 @@ zImage*
 # Build temps
 *.o
 *.a
-*.so
 *.tmp
 *.bak
 *.before-*
 
 # Specific large/temp artifacts
 .tmp-*
-*.bin
+
+# Allow opie-stage shared libs and binaries (deploy bundle)
+# But ban random .so/.ko elsewhere
 *.ko
 
 # Screenshots (PPM/PNG dumps from QEMU sessions — too many)
