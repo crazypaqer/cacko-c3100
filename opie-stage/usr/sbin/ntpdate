@@ -1,0 +1,68 @@
+#!/bin/sh
+# Lightweight ntpdate-compatible wrapper for Opie SystemTime.
+# This system has no working native ntpdate package, so use the HTTP Date
+# header from a well-known host and set the clock from that value.
+
+set -eu
+
+QUERY_ONLY=0
+HOST=
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -q)
+            QUERY_ONLY=1
+            ;;
+        -u|-b|-s)
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            ;;
+        *)
+            HOST="$1"
+            ;;
+    esac
+    shift
+done
+
+if [ -z "$HOST" ] && [ $# -gt 0 ]; then
+    HOST="$1"
+fi
+
+if [ -z "$HOST" ]; then
+    echo "usage: ntpdate [-q] host" >&2
+    exit 1
+fi
+
+URL="$HOST"
+case "$URL" in
+    http://*|https://*) ;;
+    *) URL="http://$URL/" ;;
+esac
+
+HDRS="$(wget -S -O /dev/null "$URL" 2>&1 || true)"
+DATE_LINE="$(printf '%s\n' "$HDRS" | sed -n 's/^  Date: //p' | head -n 1)"
+
+if [ -z "$DATE_LINE" ]; then
+    echo "ntpdate: failed to obtain Date header from $HOST" >&2
+    printf '%s\n' "$HDRS" | sed -n '1,20p' >&2
+    exit 1
+fi
+
+PARSED="$(date -u -d "$DATE_LINE" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null || true)"
+if [ -z "$PARSED" ]; then
+    echo "ntpdate: failed to parse remote date: $DATE_LINE" >&2
+    exit 1
+fi
+
+echo "server $HOST says $DATE_LINE"
+
+if [ "$QUERY_ONLY" -eq 1 ]; then
+    exit 0
+fi
+
+date -u -s "$DATE_LINE" >/dev/null
+echo "time set to $PARSED"

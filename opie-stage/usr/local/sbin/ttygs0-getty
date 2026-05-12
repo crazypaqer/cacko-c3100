@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+TTY="${TTY:-ttyGS0}"
+DEV="/dev/$TTY"
+SPEED="${SPEED:-115200}"
+TERM_TYPE="${TERM_TYPE:-vt102}"
+BLOCK_FLAG=/var/run/ttygs0-getty.blocked
+
+while :; do
+    while [ -e "$BLOCK_FLAG" ]; do
+        sleep 1
+    done
+
+    while [ ! -c "$DEV" ]; do
+        sleep 1
+    done
+
+    [ -e "$BLOCK_FLAG" ] || break
+done
+
+exec /sbin/getty -L "$SPEED" "$TTY" "$TERM_TYPE"

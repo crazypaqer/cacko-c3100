@@ -1,0 +1,33 @@
+#!/bin/sh
+# Enable USB host mode explicitly. This is kept separate from gadget modes so
+# OHCI does not auto-claim the transceiver during normal device-mode boots.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+LOG=/var/log/usb-host-on.log
+mkdir -p /var/log
+exec >>"$LOG" 2>&1
+
+echo "=== usb-host-on $(date) ==="
+
+/usr/local/sbin/ttygs0-getty-ctl block 2>/dev/null || true
+ifconfig usb0 down 2>/dev/null || true
+rmmod g_file_storage 2>/dev/null || true
+rmmod g_serial 2>/dev/null || true
+rmmod g_ether 2>/dev/null || true
+sleep 1
+
+modprobe ohci_hcd || {
+    echo "modprobe ohci_hcd failed"
+    exit 1
+}
+
+mkdir -p /proc/bus/usb 2>/dev/null || true
+mount | grep -q 'on /proc/bus/usb ' || \
+    mount -t usbfs none /proc/bus/usb 2>/dev/null || \
+    mount -t usbdevfs none /proc/bus/usb 2>/dev/null || true
+
+echo "USB host mode enabled."
+lsmod | grep -E 'ohci_hcd|usbcore' || true
+dmesg | tail -60

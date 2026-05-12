@@ -49,6 +49,26 @@ zImage*
 *-screen-*.png
 *-launcher-*.png
 *-nowizard-*.png
+bisect-*.png
 
 # Logs
 *.log
+
+# Sharp Zaurus firmware blobs / backups (proprietary, large)
+*.DBK
+*.dbk
+*.spic
+SYSTC*.zip
+SL-C3100-Qtopia*.zip
+
+# Local extraction / scratch dirs
+.codex-tmp/
+artifacts/
+build-logs/
+cacko-extracted/
+cacko-qpe-chroot/
+QtPalmtop/
+
+# Standalone firmware blobs
+cacko-squashfs.bin
+*.squashfs

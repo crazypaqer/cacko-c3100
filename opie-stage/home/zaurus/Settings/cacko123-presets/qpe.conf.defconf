@@ -1,0 +1,53 @@
+[Appearance]
+Theme = ZBlue
+Decoration = ZDecoration
+Style = ZStyle
+ZDecorationScheme = ZBlue
+ZStyleScheme = ZBlue
+Scheme = ZBlue
+Text = #000000
+Background = #C0DCF8
+Base = #FFFFFF
+Button = #C0DCF8
+ButtonText = #000000
+Highlight = #1054E0
+HighlightedText = #FFFFFF
+
+[AppsKey]
+CenterTop = Home
+CreatedBy = unknown
+Left2nd = Pim/addressbook
+LeftEnd = Pim/datebook
+Right2nd = Menu
+RightEnd = Network/0b_qtmail
+Special = Applications/embeddedkonsole
+
+[Baddies]
+Baddies = citytime,clock,rebootconfirm,backuprestore,runquasar,runprimtest,sysinfo,helpbrowser,calculator,appearance,appskey,tabconf,qinstall,ssoundconf,systemtime,userdic,light-and-power,netsetup,security,addressbook,datebook,todolist,bunkoViewer,voicerec,mpegplayer,zolu1,zaureceive,zmigration,netfront3,irrecv
+[Screensaver]
+AC_suspend_list_num = 12
+Brightness = 64
+Brightness_AC = 255
+CoverSuspend = 1
+Dim = 1
+Interval = 600
+Interval_AC_00 = 300
+Interval_AC_01 = 600
+Interval_AC_02 = 900
+Interval_AC_03 = 1800
+Interval_AC_04 = 3600
+Interval_AC_05 = 7200
+Interval_AC_06 = 10800
+Interval_AC_07 = 14400
+Interval_AC_08 = 21600
+Interval_AC_09 = 28800
+Interval_AC_10 = 36000
+Interval_AC_11 = 43200
+Interval_AC_ScreenSaver = 300
+Interval_AC_idx = 1
+Interval_Dim = 15
+[Remocon]
+master = musicplayer
+
+[Rotation]
+HReverse = 1

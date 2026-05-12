@@ -42,6 +42,17 @@ set_cfg CC_OPTIMIZE_FOR_SIZE y
 set_cfg PROFILING n
 set_cfg OPROFILE n
 
+# === RTC: match the working Cacko/Poky Spitz line ===
+# Cacko-era Spitz kernels exposed a real rtc0 through the SA1100/PXA RTC
+# driver. Our current 2.6.32 line dropped RTC_CLASS entirely, which removes
+# /dev/rtc*, /proc/driver/rtc and hctosys behavior.
+set_cfg RTC_CLASS y
+set_cfg RTC_HCTOSYS y
+set_cfg RTC_INTF_SYSFS y
+set_cfg RTC_INTF_PROC y
+set_cfg RTC_INTF_DEV y
+set_cfg RTC_DRV_SA1100 y
+
 # === Cacko OSS audio compat ===
 set_cfg SND_PCM_OSS m
 set_cfg SND_MIXER_OSS m

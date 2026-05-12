@@ -1,0 +1,41 @@
+#!/bin/sh
+# Export the internal microdrive partition over USB mass storage.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+USB_STORAGE_DEV=${USB_STORAGE_DEV:-/dev/sda3}
+USB_STORAGE_RO=${USB_STORAGE_RO:-1}
+LOG=/var/log/usb-gadget-storage.log
+
+mkdir -p /var/log
+exec >>"$LOG" 2>&1
+
+echo "=== usb-gadget-storage $(date) ==="
+echo "device=$USB_STORAGE_DEV ro=$USB_STORAGE_RO"
+
+if [ ! -b "$USB_STORAGE_DEV" ]; then
+    echo "Missing block device: $USB_STORAGE_DEV"
+    exit 1
+fi
+
+if grep -q "^$USB_STORAGE_DEV " /proc/mounts 2>/dev/null; then
+    echo "$USB_STORAGE_DEV is mounted locally; unmount before exporting."
+    exit 1
+fi
+
+/usr/local/sbin/ttygs0-getty-ctl block 2>/dev/null || true
+ifconfig usb0 down 2>/dev/null || true
+rmmod g_ether 2>/dev/null || true
+rmmod g_serial 2>/dev/null || true
+rmmod g_file_storage 2>/dev/null || true
+sleep 1
+
+modprobe g_file_storage file="$USB_STORAGE_DEV" ro="$USB_STORAGE_RO" removable=1 stall=0 || {
+    echo "modprobe g_file_storage failed"
+    exit 1
+}
+
+sleep 1
+echo "USB storage gadget enabled for $USB_STORAGE_DEV"
+dmesg | tail -60

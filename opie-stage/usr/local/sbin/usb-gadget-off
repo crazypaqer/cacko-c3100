@@ -1,0 +1,11 @@
+#!/bin/sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+/usr/local/sbin/ttygs0-getty-ctl block 2>/dev/null || true
+ifconfig usb0 down 2>/dev/null || true
+rmmod g_ether 2>/dev/null || true
+rmmod g_serial 2>/dev/null || true
+rmmod g_file_storage 2>/dev/null || true
+rmmod ohci_hcd 2>/dev/null || true
+umount /proc/bus/usb 2>/dev/null || true

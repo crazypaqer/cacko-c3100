@@ -77,21 +77,29 @@ cp -f "$K2420" "$OUT/zImage-2420"
 cp -f "$K2420" "$OUT/boot/zImage-2420"
 
 cat >"$OUT/boot.cfg" <<'EOF'
-LABEL=KSAFE 2.6.32 + Cacko NAND shell
+LABEL=KSAFE Debian SD AutoWiFi emergency (recommended)
+KERNEL=/zImage-ksafe
+APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/root/autowifi.sh spitz_kexec_safe=1 console=ttyS2,115200n8 loglevel=8 ignore_loglevel printk.time=1
+
+LABEL=KSAFE Debian SD normal init
+KERNEL=/zImage-ksafe
+APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 loglevel=8 ignore_loglevel printk.time=1
+
+LABEL=KSAFE Debian SD shell recovery (tty1)
+KERNEL=/zImage-ksafe
+APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/bin/sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
+
+LABEL=KSAFE Cacko NAND normal init
+KERNEL=/zImage-ksafe
+APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 loglevel=8 ignore_loglevel printk.time=1
+
+LABEL=KSAFE Cacko NAND shell recovery
 KERNEL=/zImage-ksafe
 APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/bin/sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
 
-LABEL=KSAFE 2.6.32 + Cacko NAND init
-KERNEL=/zImage-ksafe
-APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=KSAFE 2.6.32 NOFB + Cacko NAND shell
+LABEL=KSAFE Cacko NAND NOFB shell recovery
 KERNEL=/zImage-ksafe-nofb
 APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/bin/sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=KSAFE Debian SD root if partition2 exists
-KERNEL=/zImage-ksafe
-APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
 
 LABEL=Sharp/Cacko 2.4.20 NAND shell fallback
 KERNEL=/zImage-2420

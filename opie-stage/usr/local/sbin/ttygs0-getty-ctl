@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+FLAG=/var/run/ttygs0-getty.blocked
+
+block_getty() {
+    mkdir -p /var/run
+    : >"$FLAG"
+    for _ in 1 2 3; do
+        for pid in $(ps w | awk '/ttyGS0/ && !/awk/ {print $1}'); do
+            kill "$pid" 2>/dev/null || true
+        done
+        sleep 1
+    done
+}
+
+unblock_getty() {
+    rm -f "$FLAG"
+}
+
+status_getty() {
+    if [ -e "$FLAG" ]; then
+        echo "blocked=1"
+    else
+        echo "blocked=0"
+    fi
+    ps w | awk '/ttyGS0/ && !/awk/ {print}'
+}
+
+case "${1:-status}" in
+    block)
+        block_getty
+        ;;
+    unblock)
+        unblock_getty
+        ;;
+    status)
+        status_getty
+        ;;
+    *)
+        echo "Usage: $0 {block|unblock|status}" >&2
+        exit 1
+        ;;
+esac

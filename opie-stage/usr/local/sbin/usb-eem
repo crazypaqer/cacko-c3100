@@ -1,0 +1,39 @@
+#!/bin/sh
+# Bring up Linux USB CDC EEM gadget. macOS has AppleUSBEEM.kext
+# (class 02/subclass 0c/protocol 07), so this is the PXA27x-friendly
+# USB-network candidate to test before falling back to serial/RNDIS.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+LOG=/var/log/usb-eem.log
+DEV_ADDR=${USB_GADGET_DEV_ADDR:-02:00:00:00:02:32}
+HOST_ADDR=${USB_GADGET_HOST_ADDR:-02:00:00:00:02:31}
+USB_IP=${USB_GADGET_IP:-192.168.7.2}
+mkdir -p /var/log
+exec >>"$LOG" 2>&1
+
+echo "=== usb-eem $(date) ==="
+
+/usr/local/sbin/ttygs0-getty-ctl block 2>/dev/null || true
+ifconfig usb0 down 2>/dev/null || true
+rmmod g_serial 2>/dev/null || true
+rmmod g_file_storage 2>/dev/null || true
+rmmod g_ether 2>/dev/null || true
+sleep 1
+
+modprobe g_ether use_eem=1 dev_addr="$DEV_ADDR" host_addr="$HOST_ADDR" || {
+    echo "modprobe g_ether use_eem=1 failed"
+    exit 1
+}
+
+sleep 2
+ifconfig usb0 "$USB_IP" netmask 255.255.255.0 up || {
+    echo "ifconfig usb0 failed"
+    exit 1
+}
+
+echo "Zaurus USB EEM: $USB_IP"
+echo "Mac side should get a new USB interface; set it to 192.168.7.1/24 if DHCP is absent."
+ifconfig usb0 || true
+dmesg | tail -60

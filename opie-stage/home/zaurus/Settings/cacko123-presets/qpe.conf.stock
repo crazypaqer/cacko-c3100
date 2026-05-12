@@ -1,0 +1,44 @@
+[Appearance]
+
+[Time]
+AMPM = 1
+MONDAY =0
+Holiday0 = 0
+Holiday1 = 0
+Holiday2 = 0
+Holiday3 = 0
+Holiday4 = 0
+Holiday5 = 0
+Holiday6 = 1
+
+[Rotation]
+HReverse = 1
+
+[Volume]
+VolumePercent = 70
+VolumeRightPercent = 70
+
+[AppsKey]
+CenterTop = Home
+CreatedBy = SL-C1000
+Left2nd = Pim/addressbook
+LeftEnd = Pim/datebook
+Right2nd = Menu
+RightEnd = Network/0b_qtmail
+Special = Applications/helpbrowser
+
+[Date]
+LongOrder = 266
+Separator = /
+ShortOrder = 266
+
+[Screensaver]
+
+[Time]
+AMPM = 1
+MONDAY =0
+
+[PowerLevels]
+low = 20
+veryLow = 10
+critical = 5

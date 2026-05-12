@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+IFACE="${1:-wlan0}"
+FW_DIR="${FW_DIR:-/etc/hotplug/firmware}"
+PRI_FW="${PRI_FW:-$FW_DIR/pm010102.hex}"
+STA_FW="${STA_FW:-$FW_DIR/rf010804.hex}"
+DIAG="${DIAG:-/usr/sbin/hostap_diag}"
+SREC="${SREC:-/usr/sbin/prism2_srec}"
+
+log() {
+    echo "[hostap-fw] $*"
+}
+
+if [ ! -d "/proc/net/hostap/$IFACE" ]; then
+    log "No hostap proc tree for $IFACE; skipping."
+    exit 0
+fi
+
+if [ ! -x "$DIAG" ] || [ ! -x "$SREC" ]; then
+    log "Missing hostap_diag/prism2_srec; skipping."
+    exit 0
+fi
+
+if [ ! -r "$PRI_FW" ] || [ ! -r "$STA_FW" ]; then
+    log "Missing firmware blobs under $FW_DIR; skipping."
+    exit 0
+fi
+
+CURRENT="$($DIAG "$IFACE" 2>/dev/null | tr '\n' ' ' || true)"
+log "Before: ${CURRENT:-diag-unavailable}"
+
+# Match the original Cacko path first: load primary segments, then station RAM.
+$SREC -gs "$IFACE" "$PRI_FW"
+$SREC -gp "$IFACE" "$PRI_FW"
+$SREC -rp "$IFACE" "$STA_FW"
+
+sleep 1
+CURRENT="$($DIAG "$IFACE" 2>/dev/null | tr '\n' ' ' || true)"
+log "After: ${CURRENT:-diag-unavailable}"
+
+exit 0

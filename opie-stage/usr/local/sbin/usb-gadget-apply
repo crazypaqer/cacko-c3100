@@ -1,0 +1,138 @@
+#!/bin/sh
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+CONF=${USB_GADGET_CONF:-/etc/default/zaurus-usb-gadget}
+
+USB_GADGET_BOOT_MODE=off
+USB_GADGET_STORAGE_DEV=/dev/sda3
+USB_GADGET_STORAGE_RO=1
+USB_GADGET_DEV_ADDR=02:00:00:00:02:32
+USB_GADGET_HOST_ADDR=02:00:00:00:02:31
+USB_GADGET_RNDIS_IP=192.168.7.2
+USB_GADGET_EEM_IP=192.168.7.2
+USB_GADGET_ECM_IP=192.168.129.201
+
+[ -f "$CONF" ] && . "$CONF"
+[ -n "${USB_GADGET_RNDIS_IP:-}" ] || USB_GADGET_RNDIS_IP="${USB_GADGET_EEM_IP:-192.168.7.2}"
+
+write_conf() {
+    mkdir -p "$(dirname "$CONF")"
+    cat >"$CONF" <<EOF
+USB_GADGET_BOOT_MODE=${USB_GADGET_BOOT_MODE}
+USB_GADGET_STORAGE_DEV=${USB_GADGET_STORAGE_DEV}
+USB_GADGET_STORAGE_RO=${USB_GADGET_STORAGE_RO}
+USB_GADGET_DEV_ADDR=${USB_GADGET_DEV_ADDR}
+USB_GADGET_HOST_ADDR=${USB_GADGET_HOST_ADDR}
+USB_GADGET_RNDIS_IP=${USB_GADGET_RNDIS_IP}
+USB_GADGET_EEM_IP=${USB_GADGET_EEM_IP}
+USB_GADGET_ECM_IP=${USB_GADGET_ECM_IP}
+EOF
+}
+
+current_mode() {
+    if lsmod | grep -q '^ohci_hcd '; then
+        echo host
+    elif lsmod | grep -q '^g_file_storage '; then
+        echo storage
+    elif lsmod | grep -q '^g_serial '; then
+        echo serial
+    elif lsmod | grep -q '^g_ether '; then
+        if ifconfig usb0 2>/dev/null | grep -q "$USB_GADGET_RNDIS_IP"; then
+            echo rndis
+        elif ifconfig usb0 2>/dev/null | grep -q "$USB_GADGET_ECM_IP"; then
+            echo ecm
+        elif ifconfig usb0 2>/dev/null | grep -q "$USB_GADGET_EEM_IP"; then
+            echo eem
+        else
+            echo ether
+        fi
+    else
+        echo off
+    fi
+}
+
+apply_mode() {
+    mode="$1"
+    case "$mode" in
+        off)
+            exec /usr/local/sbin/usb-gadget-off
+            ;;
+        rndis)
+            USB_GADGET_IP="$USB_GADGET_RNDIS_IP" \
+            USB_GADGET_DEV_ADDR="$USB_GADGET_DEV_ADDR" \
+            USB_GADGET_HOST_ADDR="$USB_GADGET_HOST_ADDR" \
+            exec /usr/local/sbin/usb-gadget-rndis
+            ;;
+        eem)
+            USB_GADGET_IP="$USB_GADGET_EEM_IP" \
+            USB_GADGET_DEV_ADDR="$USB_GADGET_DEV_ADDR" \
+            USB_GADGET_HOST_ADDR="$USB_GADGET_HOST_ADDR" \
+            exec /usr/local/sbin/usb-eem
+            ;;
+        ecm)
+            USB_GADGET_IP="$USB_GADGET_ECM_IP" \
+            USB_GADGET_DEV_ADDR="$USB_GADGET_DEV_ADDR" \
+            USB_GADGET_HOST_ADDR="$USB_GADGET_HOST_ADDR" \
+            exec /usr/local/sbin/usb-gadget-ether
+            ;;
+        serial)
+            exec /usr/local/sbin/usb-gadget-serial
+            ;;
+        storage)
+            USB_STORAGE_DEV="$USB_GADGET_STORAGE_DEV" \
+            USB_STORAGE_RO="$USB_GADGET_STORAGE_RO" \
+            exec /usr/local/sbin/usb-gadget-storage
+            ;;
+        host)
+            exec /usr/local/sbin/usb-host-on
+            ;;
+        *)
+            echo "Unknown USB gadget mode: $mode" >&2
+            exit 1
+            ;;
+    esac
+}
+
+cmd="${1:-status}"
+case "$cmd" in
+    status)
+        echo "current=$(current_mode)"
+        echo "default=$USB_GADGET_BOOT_MODE"
+        ;;
+    current)
+        current_mode
+        ;;
+    print-default)
+        echo "$USB_GADGET_BOOT_MODE"
+        ;;
+    set-default)
+        mode="${2:-}"
+        case "$mode" in
+            off|rndis|eem|ecm|serial|storage|host) ;;
+            *)
+                echo "Usage: $0 set-default {off|rndis|eem|ecm|serial|storage|host}" >&2
+                exit 1
+                ;;
+        esac
+        USB_GADGET_BOOT_MODE="$mode"
+        write_conf
+        echo "default=$USB_GADGET_BOOT_MODE"
+        ;;
+    boot)
+        echo "default=$USB_GADGET_BOOT_MODE"
+        if [ "$USB_GADGET_BOOT_MODE" = "off" ]; then
+            echo "USB gadget boot mode is off."
+            exit 0
+        fi
+        apply_mode "$USB_GADGET_BOOT_MODE"
+        ;;
+    off|rndis|eem|ecm|serial|storage|host)
+        apply_mode "$cmd"
+        ;;
+    *)
+        echo "Usage: $0 {status|current|print-default|set-default MODE|boot|off|rndis|eem|ecm|serial|storage|host}" >&2
+        exit 1
+        ;;
+esac

@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+LOG=/var/log/usb-gadget-boot.log
+TRIES="${USB_GADGET_BOOT_TRIES:-8}"
+SLEEP_SECS="${USB_GADGET_BOOT_SLEEP:-3}"
+
+mkdir -p /var/log
+exec >>"$LOG" 2>&1
+
+echo "=== usb-gadget-ensure-boot $(date) ==="
+
+if [ ! -x /usr/local/sbin/usb-gadget-apply ]; then
+    echo "usb-gadget-apply missing"
+    exit 0
+fi
+
+target="$(/usr/local/sbin/usb-gadget-apply print-default 2>/dev/null || echo off)"
+echo "target=$target"
+
+if [ "$target" = "off" ]; then
+    echo "USB gadget boot mode is off."
+    exit 0
+fi
+
+i=1
+while [ "$i" -le "$TRIES" ]; do
+    current="$(/usr/local/sbin/usb-gadget-apply current 2>/dev/null || echo off)"
+    echo "attempt=$i current=$current"
+    if [ "$current" = "$target" ]; then
+        echo "boot gadget ready"
+        exit 0
+    fi
+
+    /usr/local/sbin/usb-gadget-apply boot || true
+    sleep "$SLEEP_SECS"
+    current="$(/usr/local/sbin/usb-gadget-apply current 2>/dev/null || echo off)"
+    echo "post-attempt=$i current=$current"
+    if [ "$current" = "$target" ]; then
+        echo "boot gadget ready"
+        exit 0
+    fi
+    i=$((i + 1))
+done
+
+echo "boot gadget failed after $TRIES attempts"
+exit 1

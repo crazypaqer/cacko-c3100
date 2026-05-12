@@ -1,0 +1,29 @@
+#!/bin/sh
+# Switch the gadget controller into USB serial mode.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+LOG=/var/log/usb-gadget-serial.log
+mkdir -p /var/log
+exec >>"$LOG" 2>&1
+
+echo "=== usb-gadget-serial $(date) ==="
+
+/usr/local/sbin/ttygs0-getty-ctl block 2>/dev/null || true
+ifconfig usb0 down 2>/dev/null || true
+rmmod g_file_storage 2>/dev/null || true
+rmmod g_ether 2>/dev/null || true
+rmmod g_serial 2>/dev/null || true
+sleep 1
+
+modprobe g_serial || {
+    echo "modprobe g_serial failed"
+    exit 1
+}
+
+sleep 1
+/usr/local/sbin/ttygs0-getty-ctl unblock 2>/dev/null || true
+echo "USB serial gadget enabled."
+ls -l /dev/ttyGS0 2>/dev/null || echo "/dev/ttyGS0 not present"
+dmesg | tail -60

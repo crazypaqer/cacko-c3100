@@ -171,7 +171,9 @@ CONSOLE_SPAM="${CONSOLE_SPAM:-1}"
 
 say() {
     echo "$*"
-    echo "$*" >/dev/console 2>/dev/null || true
+    if [ "$CONSOLE_SPAM" = "1" ]; then
+        echo "$*" >/dev/console 2>/dev/null || true
+    fi
 }
 
 mountpoint() {
@@ -318,7 +320,10 @@ say "Starting tar update receiver on tcp/2325"
         mount /dev/mmcblk0p1 /mnt/boot 2>/dev/null || true
         /bin/nc -l -p 2325 | tar xzpf - -C / >>"$LOG" 2>&1
         sync
-        echo "NET_UPDATE_DONE" >/dev/console 2>/dev/null || true
+        echo "NET_UPDATE_DONE" >>"$LOG" 2>&1 || true
+        if [ "$CONSOLE_SPAM" = "1" ]; then
+            echo "NET_UPDATE_DONE" >/dev/console 2>/dev/null || true
+        fi
         sleep 1
     done
 ) &
@@ -749,31 +754,15 @@ Useful staging paths:
 EOF
 
 cat >"$BOOT_MNT/boot.cfg" <<'EOF'
-LABEL=KSAFE Debian normal init + WiFi
+LABEL=KSAFE Debian normal init (recommended)
 KERNEL=/zImage-ksafe
-APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
+APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 loglevel=8 ignore_loglevel printk.time=1
 
 LABEL=KSAFE Debian AutoWiFi emergency
 KERNEL=/zImage-ksafe
-APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/root/autowifi.sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
+APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/root/autowifi.sh spitz_kexec_safe=1 console=ttyS2,115200n8 loglevel=8 ignore_loglevel printk.time=1
 
-LABEL=KSAFE Debian shell
-KERNEL=/zImage-ksafe
-APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/bin/sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=KSAFE Debian NOFB AutoWiFi emergency
-KERNEL=/zImage-ksafe-nofb
-APPEND=root=/dev/mmcblk0p2 rootfstype=ext2 rw rootwait init=/root/autowifi.sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=KSAFE Cacko NAND shell
-KERNEL=/zImage-ksafe
-APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/bin/sh spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=KSAFE Cacko NAND init
-KERNEL=/zImage-ksafe
-APPEND=root=/dev/mtdblock2 rootfstype=jffs2 ro init=/sbin/init spitz_kexec_safe=1 console=ttyS2,115200n8 console=tty1 fbcon=rotate:1 loglevel=8 ignore_loglevel printk.time=1
-
-LABEL=2420
+LABEL=Sharp/Cacko 2.4.20 NAND shell fallback
 KERNEL=/zImage-2420
 APPEND=console=tty1 fbcon=rotate:1 root=/dev/mtdblock2 rootfstype=jffs2 ro init=/bin/sh
 

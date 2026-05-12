@@ -1,0 +1,7 @@
+[Others]
+EnableForcedVga=1
+
+[WallPaper]
+mode = 1
+wallFName = wallpaper/cacko
+label = 1

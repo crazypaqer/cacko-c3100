@@ -1,0 +1,5 @@
+#!/bin/sh
+# Compatibility wrapper for old callers. The practical non-EEM network mode on
+# this tree is the RNDIS-first g_ether path.
+
+exec /usr/local/sbin/usb-gadget-rndis "$@"

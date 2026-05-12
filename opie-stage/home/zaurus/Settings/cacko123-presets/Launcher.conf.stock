@@ -1,0 +1,10 @@
+[Preload]
+Apps = addressbook,datebook,todolist,zimager,textedit
+
+[Others]
+EnableForcedVga=1
+
+[WallPaper]
+label = 3
+wallFName = wallpaper/cacko
+mode = 1

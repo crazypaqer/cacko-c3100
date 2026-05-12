@@ -1348,6 +1348,39 @@ Patch `0004-spitz-restore-pcmcia-init-and-disable-early-gpio-suspend.patch` бы
 2. `2.6.32` больше не упирается в broken patch tooling.
 3. Следующий unknown уже снова честно лежит в `2.6.32 platform/board bring-up`, а не в упаковке/patch-скриптах.
 
+### Update 2026-05-10 - known-good baseline for Opie bring-up
+
+Подтвержден новый рабочий hardware baseline для текущей Opie-ветки:
+
+- SD image: `codex-builds/current-sd-2632-opie-acfix-20260510.img.gz`
+- boot entry: `Debian armel + 2.6.32-opie-acfix (#39)`
+- kernel file inside image: `/zImage-2632`
+- kernel artifact source: `built-modules/zImage-2.6.32-opie-acfix`
+- kernel md5: `3cfb9e5993dce8027c3b569a80c5dfb7`
+- running kernel string: `Linux zaurus 2.6.32 #39 PREEMPT Sun May 10 11:58:29 MSK 2026 armv5tel`
+
+Важно:
+
+- это именно старая рабочая `current-sd` база с точечной заменой ядра и модулей на `opie-acfix`;
+- это не `KSAFE` ветка и не `headfix-0003-device` образ от `2026-05-07`;
+- при любых следующих экспериментах по PM, fbcon, launcher и Opie UI возвращаться нужно сначала к этому baseline.
+
+Позднее уточнение того же дня:
+
+- этот image подтвердился только как boot baseline;
+- как полный userspace/Wi-Fi baseline он недостаточен, потому что на нем снова
+  проявился старый `hostap: please compile with -fno-common`;
+- для single-image возврата к последнему реально рабочему состоянию дня собран
+  отдельный consolidated image:
+  `codex-builds/current-sd-2632-opie-knownworking-20260510.img.gz`;
+- у него kernel тот же `#39`, image md5
+  `4a5ab16972c977383bf8e41a253e73e7`, а `hostap.ko` внутри подтвержден как
+  fixed (`b5eb2c90bf6d7c18948f183b123e45d2`).
+
+Отдельный список подтвержденных и неподтвержденных вариантов ведется в:
+
+- `WORKING_VARIANTS_2026-05-10.md`
+
 ### Сравнение 2.6.21 vs 2.6.32 vs 3.11.3 (новые выводы)
 
 По `spitz.c` и связанным драйверам подтверждено:
@@ -2370,3 +2403,197 @@ Board init direction:
 - practical decision: Wi-Fi + Dropbear is the main remote-access path, and the
   next USB fallback worth building is `g_serial`/CDC ACM for a Mac-visible
   emergency console.
+
+2026-05-11 Opie/netfix baseline promoted:
+
+- New baseline image to treat as the working base for further firmware work:
+  `codex-builds/current-sd-2632-opie-knownworking-netfix-autostart-20260511.img.gz`;
+  md5 `f3348d08c30b837a63b8db0fba64bb1a`.
+- Kernel/runtime confirmed on real SL-C3100:
+  `Linux zaurus 2.6.32 #39 PREEMPT Sun May 10 11:58:29 MSK 2026 armv5tel`.
+- Wi-Fi confirmed working on `wlan0` with static/DHCP result
+  `192.168.4.191`; `wpa_supplicant -Dwext` completes association to
+  `Home_guest`.
+- Dropbear confirmed working; `root`/`zaurus` login succeeds on TCP `2222`,
+  and the same process listens on TCP `22` and `2222`. Old OpenSSH SysV service
+  is disabled via `/etc/ssh/sshd_not_to_be_run` and removed from runlevel
+  `S*ssh` symlinks because it fails with `ssh: Permission denied` and creates
+  misleading boot failures.
+- Root cause found for the earlier "black screen + network gone" symptom:
+  several stale plain-file copies of old `rc.local` existed under
+  `/etc/init.d/rc.local` and `/etc/rc[2-5].d/S03rc.local`/`S99rc.local`.
+  They still launched `qpe-launch-host`, which cleared/unbound the framebuffer
+  before the new rescue `/etc/rc.local` gating could take effect.
+- Runtime policy after cleanup: one owner for Wi-Fi/remote access
+  (`/root/autowifi.sh`), one owner for Opie startup (`/etc/rc.local`), and Opie
+  starts after `/var/run/autowifi.done` unless `/etc/opie-disable-autostart`
+  exists.
+- Opie confirmed starting and staying alive with
+  `/opt/QtPalmtop/bin/qpe -nodaemon`; launcher tabs/applets build.
+- Touchscreen config live-fix confirmed: old `/etc/ts.conf` referenced missing
+  tslib filters (`pthres`, `variance`, `dejitter`, `linear`), causing
+  `Cannot configure touchscreen`. Current working config is minimal:
+  `module_raw ads7846`.
+- Added known-good `/etc/pointercal`:
+  `-67 -8967 34273256 12191 55 -2364452 65536`.
+- Added/restored `/usr/lib/libts-0.0.so.0 -> libts-0.0.so.0.1.1`; missing
+  soname link caused `qpe` to fail before the final live fix.
+- Live system and image scripts were updated with these fixes:
+  `tools/rootfs-overlays/opie-experimental/etc/rc.local`,
+  `tools/rootfs-overlays/opie-experimental/root/autowifi.sh`,
+  `opie-stage/etc/ts.conf`, `opie-stage/etc/pointercal`,
+  `opie-stage/opt/QtPalmtop/qpe.sh`,
+  `make_opie_delta.sh`, and
+  `scripts/fix_network_boot_image_in_vm.sh`.
+- This baseline is now the base for regression comparison. Next task is to
+  audit later experimental branches/artifacts and selectively port only useful
+  fixes not yet included, especially keyboard hard-key mappings, Opie app
+  bundles, PM/AC handling, framebuffer-console cleanup, faster test workflow,
+  and installer/NAND work.
+
+2026-05-11 Baseline audit started:
+
+- Detailed audit written to `BASELINE_AUDIT_2026-05-11.md`.
+- The promoted image was inspected read-only via the Debian VM. Confirmed inside
+  the image: Dropbear, `autowifi.sh`, appliance `rc.local`, minimal
+  `module_raw ads7846` tslib config, pointercal, fixed `libts-0.0.so.0`
+  symlink, normalized stale `rc.local` duplicates, and fixed HostAP module set.
+- Important guardrail: current `opie-stage` is newer than the promoted image and
+  must not be packed wholesale. Baseline image has `libqte.so.2.3.10` md5
+  `263c16989b36af89375dad67ccdfc374`; current staging has md5
+  `253a5a494cdcadee83e00aef84a05103`. Baseline image has 13 launcher entries;
+  current staging has 29. Import later fixes as small deltas only.
+
+2026-05-11 Repeated known-good Opie touch/apps path on live Zaurus:
+
+- Source record for the working path: `OPIE_RUNTIME_STATE_2026-05-10.md`,
+  `OPIE_INPUT_QT_PROGRESS_2026-05-10.md`, `WORKING_VARIANTS_2026-05-10.md`,
+  and `codex-builds/opie-delta-20260510-170324.tgz`.
+- Reapplied the useful Opie/application/libqte delta live over Wi-Fi, but did
+  not reapply the old network scripts from that delta. This keeps the promoted
+  Dropbear/Wi-Fi boot path intact.
+- Current live key hashes after repeat:
+  `libqte.so.2.3.10` = `263c16989b36af89375dad67ccdfc374`,
+  `libqpe.so.1.5.0` = `57499e45b8bc85c54176672469deba64`,
+  `/usr/lib/ts0/ads7846.so` = `20f3241543d32a5f39eee1a52e3cfe51`.
+- `ts.conf` is intentionally minimal: `module_raw ads7846`. The old working
+  delta's `pthres`/`variance`/`dejitter`/`linear` filters are not present in
+  this rootfs and must not be referenced until those modules are packaged.
+- The new `ads7846.so` applies `/etc/pointercal` internally, so calibration is
+  honored even with the minimal `ts.conf`.
+- Ran `/usr/local/sbin/touch-reset` live. It reset calibration, set
+  `FirstUse = 1`, and restarted Opie. qpe/quicklauncher are alive and launcher
+  tabs/applets are being built. User should now complete the on-device
+  calibration/first-use flow and report whether stylus taps launch apps.
+
+2026-05-11 SD image rebuilt from the current working Opie/touch baseline:
+
+- Built and verified:
+  `codex-builds/current-sd-2632-opie-netfix-touchapps-20260511-0945.img.gz`;
+  md5 `c23814d0660455371b70ab1063aa4e42`.
+- Raw image kept next to it for faster flashing:
+  `codex-builds/current-sd-2632-opie-netfix-touchapps-20260511-0945.img`.
+- Source base:
+  `codex-builds/current-sd-2632-opie-knownworking-netfix-noopie-20260511.img`
+  plus filtered `opie-delta-170324-touchapps-fixedts-clean.tgz`.
+- Image inspection confirmed: one readable kexecboot menu entry, ext2
+  BOOT/ROOTFS, OpenSSH disabled, Dropbear path preserved, appliance `rc.local`
+  starts Wi-Fi/Dropbear before Opie, `ts.conf = module_raw ads7846`,
+  pointercal present, and md5s match the live working set:
+  `libqte=263c16989b36af89375dad67ccdfc374`,
+  `libqpe=57499e45b8bc85c54176672469deba64`,
+  `ads7846=20f3241543d32a5f39eee1a52e3cfe51`.
+- Real-device reboot note: `/sbin/reboot` is a symlink to `halt` in this
+  rootfs and did not reliably reboot. Use `sync; /sbin/telinit 6`.
+
+2026-05-11 USB gadget live-reload test result:
+
+- After the EEM/RNDIS/SubSet experiments, macOS no longer showed the Zaurus in
+  System Report USB at all, even after physical replug. Parallels also stopped
+  offering the device for passthrough.
+- Live Zaurus state over Wi-Fi remained healthy: `wlan0=192.168.4.191`,
+  Dropbear alive on 22/2222, Opie processes alive (`qpe`, `quicklauncher`,
+  `qss`).
+- `g_ether` could be unloaded and reinserted, and `usb0` could be configured
+  as `192.168.7.2/24`, but `/sys/class/net/usb0/carrier` stayed `0` and
+  rx/tx packet counters stayed `0`.
+- `dmesg` showed no new `USB reset` or `full speed config` after the live
+  reload; only the old boot-time EEM enumeration appeared. `/sys` in this old
+  2.6.32 tree exposes `/sys/devices/platform/pxa27x-udc/gadget`, but no usable
+  `bind`/`unbind` or soft-connect control for reinitializing the UDC from
+  userspace.
+- Conclusion: do not treat live `rmmod/insmod g_ether` mode switching as a
+  valid USB test on this platform. Future USB tests must use a clean boot with
+  the desired gadget mode preconfigured, or a kernel-side UDC reset/pullup hook
+  must be added first.
+
+2026-05-11 Debian VM cleanup:
+
+- Cleaned stale raw SD/rootfs images from `/tmp` in the Debian VM.
+- Root filesystem recovered from about `9.5G` free / `84%` used to about
+  `33G` free / `44%` used. `/tmp` is now about `2.9G`.
+
+2026-05-11 USB EEM vs non-EEM host behavior:
+
+- Clean reboot with boot-time EEM showed the expected device-side sequence:
+  `pxa27x-udc: USB reset` followed by
+  `g_ether gadget: full speed config #1: CDC Ethernet (EEM)`.
+- macOS `ioreg` showed `Ethernet Gadget` as VID/PID `1d6b:0102`,
+  class `02/0c/07`, but it was owned by Parallels:
+  `UsbExclusiveOwner = prl_vm_app`. Therefore macOS did not create a BSD
+  `enX` network interface while the VM owned it.
+- Debian VM saw the same device as `Linux Foundation EEM Gadget` and bound
+  `cdc_eem`, creating `usb0`.
+- After assigning VM `usb0=192.168.7.1/24` and Zaurus `usb0=192.168.7.2/24`,
+  ping failed. Host TX packets increased and Zaurus RX packets increased, but
+  Zaurus TX did not reach the host (`cdc_eem` RX stayed zero, neighbor entry
+  failed). This narrows the current EEM failure to the Zaurus→host transmit
+  path, not enumeration or IP setup.
+- Clean boot with `g_ether use_eem=0` changed the descriptor to VID/PID
+  `049f:505a`, class `ff/00/00`. macOS showed it as raw `Ethernet Gadget`,
+  but no network interface appeared and Debian did not bind a useful network
+  driver. Device-side `usb0` stayed carrier 0. Restore EEM as the preferred
+  default test mode.
+- Live rootfs now has `/etc/modprobe.d/g_ether.conf` restored to:
+  `options g_ether use_eem=1 dev_addr=02:00:00:00:07:02 host_addr=02:00:00:00:07:01`.
+- Next USB work should focus on either fixing PXA27x UDC/g_ether IN endpoint
+  behavior for EEM or switching to a non-network fallback such as `g_serial`
+  CDC ACM for a Mac-visible emergency console.
+
+2026-05-11 Opie app/settings fill progress:
+
+- Built `codex-builds/opie-more-apps-20260511-105856/`; this finally includes
+  the missing PIM apps `datebook` and `todolist`, plus `sysinfo`.
+- Fixed `build_opie_more_apps_in_vm.sh` header staging for Opie PIM/UI headers:
+  `otimepicker*`, `opimrecurrence*`, and `oholidayplugin*`.
+- Created focused live update packages that avoid replacing `qpe`, `libqte`,
+  `qss`, or `quicklauncher`:
+  `codex-builds/opie-apps-delta-20260511-1100-pimfill.tgz` and
+  `codex-builds/opie-settings-delta-20260511-1125-settings.tgz`.
+- Installed both packages live over Wi-Fi on `root@192.168.4.191`.
+  New apps: `datebook`, `todolist`, `sysinfo`.
+  New Settings utilities: `appearance`, `doctab`, `language`,
+  `launchersettings`, `mediummount`, `security`, `sound`, and `qcop`.
+- Native `LD_TRACE_LOADED_OBJECTS=1` checks on the Zaurus showed no missing
+  libraries for the new apps/settings utilities.
+- `qcop QPE/Launcher reload()` now works and triggered an Opie launcher rescan.
+  Live filesystem now has 23 `.desktop` entries under `/opt/QtPalmtop/apps`.
+- Current PM snapshot on kernel `#39`: `sharpsl-pm/ac_online=1`,
+  `/proc/apm=1.13 1.2 0x02 0x01 0x03 0x08 100% -1 ?`,
+  but `/proc/apm_bp`/`apm_bios` still report different legacy fields and
+  `chg_status=0`. `acin_voltage` sysfs is still missing, so patch
+  `0015-sharpsl-pm-ac-sanity-via-max1111.patch` is not in the booted kernel.
+- Detailed state: `OPIE_APPS_PM_STATE_2026-05-11.md`.
+
+2026-05-11 handover after session slowdown:
+
+- User reported after app expansion: `appearance` has no icon and likely kills
+  Opie/QPE when launched; `Konsole` has no icon and does not work; keymap is
+  not loaded; `sysinfo` storage tab is broken and benchmarks crash/hang;
+  `security` does not launch.
+- Live recovery: moved `appearance.desktop` outside `/opt/QtPalmtop/apps`,
+  removed accidental `Settings.disabled` launcher tab, copied several root icon
+  aliases, and restarted Opie. `qpe`, `quicklauncher`, and `qss` were alive
+  afterward.
+- Created detailed next-session handover:
+  `HANDOVER_2026-05-11_OPIE_APPS_PM.md`.

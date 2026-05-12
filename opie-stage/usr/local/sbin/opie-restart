@@ -1,0 +1,40 @@
+#!/bin/sh
+PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin
+export PATH
+
+RESTART_FLAG=/var/run/opie-restarting
+HOST_PIDFILE=/var/run/opie-launch-host.pid
+
+if [ ! -x /qpe-launch-host.sh ]; then
+    echo "/qpe-launch-host.sh not found or not executable" >&2
+    exit 1
+fi
+
+touch "$RESTART_FLAG"
+
+qpe_pids="$(pidof qpe 2>/dev/null || true)"
+if [ -n "$qpe_pids" ]; then
+    kill $qpe_pids 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 1
+        qpe_pids="$(pidof qpe 2>/dev/null || true)"
+        [ -z "$qpe_pids" ] && break
+    done
+    qpe_pids="$(pidof qpe 2>/dev/null || true)"
+    [ -n "$qpe_pids" ] && kill -9 $qpe_pids 2>/dev/null || true
+fi
+
+for _ in 1 2 3 4 5; do
+    [ ! -f "$HOST_PIDFILE" ] && break
+    sleep 1
+done
+
+setsid /qpe-launch-host.sh >/var/log/opie.log 2>&1 &
+sleep 3
+pidof qpe >/dev/null 2>&1 || {
+    echo "qpe failed to start; see /var/log/opie.log" >&2
+    tail -80 /var/log/opie.log >&2 2>/dev/null || true
+    exit 1
+}
+
+echo "qpe running: $(pidof qpe)"
